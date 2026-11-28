@@ -449,7 +449,7 @@ button, a, .stat-pill, .conc-toggle, input { touch-action: manipulation; }
 
 /* ── BAG ── */
 .bag-legend { margin: -6px 0 14px; font-size: 12px; color: var(--muted); }
-.bag-coins { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px; }
+.bag-coins { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
 .bag-coin { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 8px; text-align: center; }
 .bag-coin-label { font-size: 11px; font-weight: 800; letter-spacing: .08em; margin-bottom: 6px; color: var(--muted); }
 .coin-pp .bag-coin-label { color: #e2e8f0; }
@@ -495,9 +495,23 @@ button, a, .stat-pill, .conc-toggle, input { touch-action: manipulation; }
 .bag-add .btn { margin: 0; }
 
 @media (max-width: 600px) {
-  .bag-coins { grid-template-columns: repeat(3, 1fr); }
+  .bag-coins { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bag-row { grid-template-columns: 1fr 126px 26px; gap: 6px; }
   .bag-step { flex-basis: 38px; min-height: 38px; }
   .bag-qty, .bag-add-qty, .bag-add-name { font-size: 16px; }
 }
 @media print { .bag-step, .bag-del, .bag-add, .autoroll-row { display: none; } }
+
+/* Phones: long ability names ("Constitution", "Intelligence") must fit a
+   third of the screen, so the label drops its wide letter-spacing and may
+   wrap rather than be clipped. */
+@media (max-width: 600px) {
+  .ability-card { min-width: 0; padding-left: 6px; padding-right: 6px; }
+  .ability-card .ab-label { font-size: 9px; letter-spacing: .02em; overflow-wrap: anywhere; }
+}
+/* Grid columns default to "at least as wide as their widest child", which on
+   a small phone pushes whole panels past the right edge. Let them shrink. */
+@media (max-width: 900px) {
+  .two-col, .two-col-eq { grid-template-columns: minmax(0, 1fr); }
+  .stack, .stack > *, .two-col > *, .two-col-eq > * { min-width: 0; }
+}
