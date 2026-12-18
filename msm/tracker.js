@@ -1,0 +1,878 @@
+﻿const $ = (id) => document.getElementById(id);
+const esc = (v) =>
+  String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const storageKey = "msm.collection.v2";
+const sections = [
+  "Overview",
+  "Get now",
+  "Completionist",
+  "Boosts",
+  "Costumes",
+  "Availability",
+  "Inventory planner",
+  "Zap targets",
+  "Zap eggs",
+  "Zap requirements",
+  "Wubbox",
+  "Wubbox sizes",
+  "Monster-Island",
+  "Monsters",
+  "Islands",
+  "Times",
+  "Elements",
+  "Classes",
+  "Rarities",
+];
+let section = sections[0],
+  page = 0,
+  state,
+  model,
+  refreshing = false;
+const blank = () => ({ game: "MSM", version: 2, progress: {} });
+function validate(s) {
+  if (
+    s?.game !== "MSM" ||
+    s.version !== 2 ||
+    !s.progress ||
+    typeof s.progress !== "object" ||
+    Array.isArray(s.progress)
+  )
+    throw Error("Expected an MSM v2 save. Older saves open in Legacy tracker.");
+  const keys = new Map();
+  for (const [m, i, , , , , level, likes] of catalog.slots) {
+    keys.set("owned." + m + "." + i, true);
+    if (level) keys.set("level." + m + "." + i, true);
+    if (likes) keys.set("likes." + m + "." + i, true);
+  }
+  for (const [i, ...opts] of catalog.boosts)
+    opts.forEach((ok, j) => ok && keys.set("boost." + i + "." + j, true));
+  for (const grid of ["CostumeGrid", "WubboxGrid"])
+    for (const [m, name, , ids] of catalog[grid])
+      for (const i of ids)
+        keys.set(grid + "." + m + "." + name + "." + i, true);
+  for (const [m, , , , , ready] of catalog.targets) {
+    keys.set("active." + m, true);
+    keys.set("pinned." + m, true);
+    if (ready) keys.set("ready." + m, true);
+  }
+  for (const [, k] of catalog.eggs)
+    keys.set("done." + k, Number.MAX_SAFE_INTEGER);
+  for (const [m, k, n] of catalog.requirements)
+    keys.set("manual." + m + "." + k, n);
+  for (const [k, v] of Object.entries(s.progress)) {
+    const limit = keys.get(k);
+    if (
+      limit === true
+        ? typeof v !== "boolean"
+        : !limit || !Number.isSafeInteger(v) || v < 0 || v > limit
+    )
+      throw Error("Invalid progress for " + k);
+  }
+  if (s.plan !== undefined) validatePlan(s.plan);
+  if (s.availability) {
+    const { events, checked } = s.availability;
+    if (
+      !Array.isArray(events) ||
+      events.length !== catalog.events.length ||
+      !Number.isFinite(Date.parse(checked)) ||
+      events.some(
+        ([m, method, v], j) =>
+          m !== catalog.events[j][0] ||
+          method !== catalog.events[j][1] ||
+          typeof v !== "boolean",
+      )
+    )
+      throw Error("Invalid availability snapshot");
+  }
+  return s;
+}
+function notice(message) {
+  $("notice").textContent = message;
+}
+let unreadableSave = false;
+try {
+  const saved = localStorage.getItem(storageKey);
+  const seed = $("initial-progress")?.textContent;
+  state = saved || seed ? validate(JSON.parse(saved || seed)) : blank();
+  notice(
+    saved
+      ? "Saved on this browser. Export a copy to move devices."
+      : seed
+        ? "Loaded your Excel progress. Changes save in this browser. Export a copy to move devices."
+        : "Import your Excel progress JSON, or start a new collection here. Saves stay in this browser.",
+  );
+} catch (e) {
+  unreadableSave = true;
+  state = blank();
+  notice("Could not load local progress. " + e.message);
+}
+const events = () => state.availability?.events || catalog.events;
+function update(next, message = "Saved on this browser.") {
+  try {
+    if (
+      unreadableSave &&
+      !confirm(
+        "The existing save could not be read. Replace it with this collection?",
+      )
+    ) {
+      render();
+      return;
+    }
+    const calculated = calculate(
+      next.progress,
+      next.availability?.events || catalog.events,
+    );
+    localStorage.setItem(storageKey, JSON.stringify(next));
+    unreadableSave = false;
+    state = next;
+    model = calculated;
+    notice(message);
+  } catch (e) {
+    notice("Change was not saved. " + e.message);
+  }
+  render();
+}
+$("load").onclick = () => $("file").click();
+$("file").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const next = validate(JSON.parse(await file.text()));
+    if (
+      (!Object.keys(state.progress).length && !state.plan) ||
+      confirm("Replace current MSM progress with this save?")
+    )
+      update(next, "Imported " + file.name + " and saved locally.");
+  } catch (error) {
+    notice("Import failed. " + error.message);
+  }
+};
+$("export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
+  );
+  a.download = "MSM-" + new Date().toISOString().slice(0, 10) + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("reset").onclick = () => {
+  if (
+    confirm(
+      "Clear this browser’s collection, including eggs and boosts? Export first to keep a copy.",
+    )
+  )
+    update(blank());
+};
+const pct = (v) => Math.round(v * 1000) / 10 + "%";
+function image(key) {
+  const index = portraits[key];
+  if (!Number.isInteger(index)) return "";
+  const offset = index % 64;
+  return `<span class="portrait" aria-hidden="true" style="background-image:var(--sheet-${Math.floor(index / 64)},url(icons-${Math.floor(index / 64)}.webp));background-position:-${(offset % 8) * 40}px -${Math.floor(offset / 8) * 40}px"></span>`;
+}
+function nameCell(m) {
+  return (
+    '<span class="name">' + image(monsters[m][3]) + esc(label(m)) + "</span>"
+  );
+}
+const tick = (key, enabled = true, title = key) =>
+  key
+    ? '<input type="checkbox" aria-label="' +
+      esc(title) +
+      '" data-key="' +
+      esc(key) +
+      '" ' +
+      (state.progress[key] ? "checked " : "") +
+      (enabled ? "" : "disabled") +
+      ">"
+    : "—";
+const number = (key, max = Number.MAX_SAFE_INTEGER) =>
+  '<input type="number" aria-label="' +
+  esc(key) +
+  '" min="0" max="' +
+  max +
+  '" step="1" data-key="' +
+  esc(key) +
+  '" value="' +
+  (state.progress[key] ?? 0) +
+  '">';
+const go = (name, text, i = "", m = "") =>
+  '<button data-go="' +
+  name +
+  '" data-island="' +
+  i +
+  '" data-mid="' +
+  m +
+  '">' +
+  esc(text) +
+  "</button>";
+const yes = (v) => (v ? "Yes" : "No");
+const ratio = (a, b) => (b ? a + " / " + b : "—");
+const list = (items, title) =>
+  "<details><summary>" +
+  esc(title) +
+  "</summary>" +
+  items.join("<br>") +
+  "</details>";
+function options(id, title, items) {
+  const el = $(id),
+    old = el.value;
+  el.hidden = !items.length;
+  el.innerHTML =
+    '<option value="">' +
+    title +
+    "</option>" +
+    [...new Set(items)]
+      .map((v) => '<option value="' + esc(v) + '">' + esc(v) + "</option>")
+      .join("");
+  if ([...el.options].some((o) => o.value === old)) el.value = old;
+}
+function navigate(name, i = "", m = "") {
+  section = name;
+  page = 0;
+  $("search").value = m ? label(m) : "";
+  for (const id of ["variant", "status", "method", "island"]) $(id).value = "";
+  if (i)
+    options(
+      "island",
+      "All islands",
+      catalog.Islands.map((a) => a[2]),
+    );
+  $("island").value = i ? island(i) : "";
+  $("table").scrollTop = 0;
+  render();
+}
+$("clear").onclick = () => navigate(section);
+$("filters").oninput = () => {
+  page = 0;
+  $("table").scrollTop = 0;
+  render();
+};
+document.addEventListener("change", (e) => {
+  const el = e.target,
+    key = el.dataset.key;
+  if (!key) return;
+  if (!el.checkValidity() || (el.type === "number" && !el.value)) {
+    notice("Enter a whole number within the allowed range.");
+    render();
+    return;
+  }
+  const progress = { ...state.progress };
+  const value = el.type === "checkbox" ? el.checked : el.valueAsNumber;
+  if (value || key.startsWith("manual.")) progress[key] = value;
+  else delete progress[key];
+  update({ ...state, progress });
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.go) navigate(d.go, d.island, d.mid);
+  if (d.page) {
+    page += Number(d.page);
+    $("table").scrollTop = 0;
+    render();
+  }
+  if (d.auto) {
+    const progress = { ...state.progress };
+    delete progress[d.auto];
+    update({ ...state, progress });
+  }
+  if (b.id === "refresh" && !refreshing) {
+    refreshing = true;
+    b.disabled = true;
+    notice("Checking the wiki…");
+    try {
+      const availability = await fetchAvailability();
+      update({ ...state, availability }, "Availability refreshed.");
+    } catch (error) {
+      notice(
+        "Refresh failed. Keeping the last successful offers. " + error.message,
+      );
+    } finally {
+      refreshing = false;
+      render();
+    }
+  }
+});
+
+function render() {
+  const p = state.progress,
+    x = model;
+  $("totals").innerHTML = Object.entries(x.totals)
+    .map(
+      ([name, [done, total]]) =>
+        "<div>" +
+        name +
+        "<br><strong>" +
+        done +
+        " / " +
+        total +
+        "</strong> · " +
+        pct(done / total || 0) +
+        '<progress aria-label="' +
+        name +
+        '" max="' +
+        (total || 1) +
+        '" value="' +
+        done +
+        '"></progress></div>',
+    )
+    .join("");
+  const nav = document.querySelector("nav");
+  if (nav.dataset.active !== section) {
+    nav.innerHTML = sections.map((n) => go(n, n)).join("");
+    nav.children[sections.indexOf(section)].setAttribute(
+      "aria-pressed",
+      "true",
+    );
+    nav.dataset.active = section;
+  }
+  const planning = section === "Inventory planner";
+  for (const id of ["filters", "info", "table", "pages"])
+    $(id).hidden = planning;
+  $("planner").hidden = !planning;
+  if (planning) return renderPlanner();
+  const rows = [],
+    statuses = [],
+    methods = [];
+  let headers,
+    info = "",
+    byIsland = false,
+    byVariant = false;
+  const query = $("search").value.trim().toLowerCase();
+  const iid = catalog.Islands.find((a) => a[2] === $("island").value)?.[0];
+  function add(m, ids, status, method, search, cells) {
+    if (ids) byIsland = true;
+    if (m) byVariant = true;
+    if (status) statuses.push(status);
+    if (method) methods.push(method);
+    if (ids && iid && !ids.includes(iid)) return;
+    if (
+      m != null &&
+      $("variant").value &&
+      (m ? monsters[m][6] : "Flex") !== $("variant").value
+    )
+      return;
+    if (status && $("status").value && status !== $("status").value) return;
+    if (method && $("method").value && method !== $("method").value) return;
+    if (
+      query &&
+      ![m ? label(m) : "", search, status, method, ids?.map(island).join(" ")]
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    )
+      return;
+    rows.push(cells);
+  }
+  switch (section) {
+    case "Overview":
+      headers = [
+        "Island",
+        "Progress",
+        "Owned",
+        "Get now",
+        "Level & likes",
+        "Costumes",
+      ];
+      info =
+        go("Get now", x.now.length + " obtainable monsters") +
+        " Select an island to open its collection.";
+      for (const [i, , name, icon] of catalog.Islands) {
+        const s = x.stats[i];
+        add(null, null, null, null, name, () => [
+          image(icon) + go("Completionist", name, i),
+          pct(s.progress),
+          ratio(s.owned, s.count),
+          go("Get now", s.now, i),
+          ratio(s.checked, s.checks),
+          ratio(s.styled, s.styles),
+        ]);
+      }
+      break;
+    case "Get now":
+      headers = [
+        "Monster",
+        "Priority",
+        "Zap eggs",
+        "Missing islands and methods",
+      ];
+      info =
+        ["Breed", "StarShop only", "Other"]
+          .map((t) => t + " · " + x.now.filter((r) => r.type === t).length)
+          .join(" &nbsp; ") +
+        " &nbsp; Breed for Zapping · " +
+        x.now.filter((r) => r.zap === "Breed for Zapping").length;
+      for (const { m, missing, type, priority, zap } of x.now)
+        add(
+          m,
+          missing.map((r) => r.i),
+          priority,
+          type,
+          zap + " " + missing.map((r) => r.way).join(" "),
+          () => [
+            nameCell(m),
+            priority,
+            zap || "—",
+            missing
+              .map(
+                (r) =>
+                  go("Completionist", island(r.i), r.i, m) +
+                  " " +
+                  esc(r.way) +
+                  (r.from ? " from " + esc(r.from) : ""),
+              )
+              .join(" "),
+          ],
+        );
+      break;
+    case "Completionist":
+    case "Monster-Island":
+      const mapping = section === "Monster-Island";
+      headers = mapping
+        ? [
+            "Monster",
+            "Island",
+            "MID / IID / TID",
+            "Method",
+            "Limited",
+            "Market",
+            "Breed now",
+            "StarShop",
+            "Direct",
+            "Collect",
+            "From",
+          ]
+        : [
+            "Monster",
+            "Island",
+            "Owned",
+            "Obtainable",
+            "Time",
+            "Max level",
+            "Likes",
+            "Boxed",
+            "Costumes",
+            "Progress",
+          ];
+      info = mapping
+        ? "Base methods and current acquisition routes."
+        : go("Boosts", "Island boosts") +
+          " Own a monster to track its level, likes and costumes.";
+      for (const r of Object.values(x.slots)) {
+        const { m, i, key, owned, way } = r;
+        add(
+          m,
+          [i],
+          owned ? "Owned" : "Missing",
+          mapping ? r.method : way,
+          r.from + " " + r.time,
+          () => [
+            nameCell(m),
+            island(i),
+            ...(mapping
+              ? [
+                  [m, i, r.t].join(" / "),
+                  r.method,
+                  yes(r.limited),
+                  yes(r.market),
+                  yes(r.breed),
+                  yes(r.shop),
+                  r.direct || "—",
+                  way,
+                  r.from || "—",
+                ]
+              : [
+                  tick("owned." + key),
+                  way + (r.from ? " from " + r.from : ""),
+                  r.time,
+                  tick(r.level && "level." + key, owned),
+                  tick(r.likes && "likes." + key, owned),
+                  tick(r.box),
+                  r.styles
+                    ? go("Costumes", ratio(r.styled, r.styles), i, m)
+                    : "—",
+                  pct(r.progress),
+                ]),
+          ],
+        );
+      }
+      break;
+    case "Boosts":
+      headers = [
+        "Island",
+        "Enhanced structure",
+        "Island skin",
+        "Titansoul boost",
+      ];
+      for (const [i, ...opts] of catalog.boosts)
+        add(null, [i], null, null, "", () => [
+          island(i),
+          ...opts.map((ok, j) => tick(ok && "boost." + i + "." + j)),
+        ]);
+      break;
+    case "Costumes":
+      headers = [
+        "Monster",
+        "Costume",
+        "Obtained by",
+        "Owned islands",
+        "Collected on",
+      ];
+      info =
+        "Only owned islands count. Disabled boxes unlock when you own the monster.";
+      for (const { m, name, how, options, done, eligible } of x.costumes) {
+        const status = !eligible
+          ? "No owned islands"
+          : done === eligible
+            ? "Complete"
+            : "In progress";
+        add(
+          m,
+          options.map((a) => a.i),
+          status,
+          how,
+          name,
+          () => [
+            nameCell(m),
+            esc(name),
+            esc(how),
+            status + " " + ratio(done, eligible),
+            '<div class="choices">' +
+              options
+                .filter((a) => !iid || a.i === iid)
+                .map(
+                  (a) =>
+                    "<label>" +
+                    tick(a.key, a.enabled) +
+                    island(a.i) +
+                    "</label>",
+                )
+                .join("") +
+              "</div>",
+          ],
+        );
+      }
+      break;
+    case "Availability":
+      headers = ["Monster", "Method", "Offer"];
+      info =
+        '<button id="refresh" ' +
+        (refreshing ? "disabled" : "") +
+        ">Refresh offers</button> Last checked " +
+        new Date(state.availability?.checked || catalog.checked).toUTCString() +
+        ' · <a href="https://mysingingmonsters.fandom.com/wiki/Availability">Wiki</a>';
+      for (const [m, method, on] of events())
+        add(m, null, on ? "Available" : "Not available", method, "", () => [
+          nameCell(m),
+          method,
+          on ? "Available" : "Not available",
+        ]);
+      break;
+    case "Zap targets":
+      headers = [
+        "Target",
+        "Island",
+        "Method",
+        "Active",
+        "Base ready",
+        "Timer",
+        "Required eggs",
+        "Source",
+      ];
+      info =
+        go("Inventory planner", "Plan breeding runs") +
+        go("Zap eggs", "Record deliveries") +
+        " Activating a target redistributes pooled eggs in allocation order.";
+      for (const [m] of catalog.targets) {
+        const t = x.targets[m];
+        add(
+          m,
+          [t.i],
+          t.active ? "Active" : "Inactive",
+          t.method,
+          t.items.map((a) => a.egg.name).join(" "),
+          () => [
+            nameCell(m),
+            island(t.i),
+            t.method,
+            tick("active." + m),
+            tick(t.ready && "ready." + m) +
+              (t.base ? " " + esc(label(t.base)) : ""),
+            timerLabel(t),
+            list(
+              t.items.map(
+                (a) => esc(a.egg.name) + " " + ratio(a.delivered, a.qty),
+              ),
+              ratio(t.done, t.total),
+            ),
+            '<a href="' + esc(t.url) + '">Wiki</a>',
+          ],
+        );
+      }
+      break;
+    case "Zap eggs":
+      headers = [
+        "Egg",
+        "Needed",
+        "Pooled done",
+        "Planner done",
+        "To breed",
+        "Can breed now",
+        "For",
+        "Status",
+        "All targets",
+      ];
+      info =
+        "Pooled eggs are shared across active targets. Planner deliveries stay with their target.";
+      for (const [m, key] of catalog.eggs) {
+        const a = x.eggs[key],
+          remaining =
+            Math.max(0, a.pooled - a.done) + a.needed - a.pooled - a.placed,
+          status = !a.needed
+            ? "Not needed"
+            : remaining
+              ? "Missing"
+              : "Complete";
+        const names = a.items.map((r) => label(r.target.m) + " × " + r.qty);
+        add(
+          m,
+          null,
+          status,
+          a.sources.length ? "Breedable" : "Unavailable",
+          a.name + " " + names.join(" "),
+          () => [
+            m ? nameCell(m) : esc(key),
+            a.needed,
+            number("done." + key),
+            a.placed,
+            remaining,
+            a.sources.length ? list(a.sources, "Yes") : "No",
+            names.length
+              ? list(names.map(esc), names.length + " targets")
+              : "—",
+            status,
+            a.all,
+          ],
+        );
+      }
+      break;
+    case "Zap requirements":
+      headers = [
+        "Egg",
+        "Target",
+        "Island",
+        "Active",
+        "Quantity",
+        "Delivered",
+        "Remaining",
+        "Can breed",
+        "Order",
+      ];
+      info =
+        "Fixed Excel entries can be switched to automatic allocation. Edit pooled totals in Zap eggs.";
+      for (const {
+        egg,
+        target,
+        qty,
+        delivered,
+        order,
+        manual,
+      } of x.requirements)
+        add(
+          egg.m,
+          [target.i],
+          target.active ? "Active" : "Inactive",
+          manual in p ? "Fixed" : delivered === qty ? "Complete" : "Missing",
+          egg.name + " " + label(target.m),
+          () => [
+            egg.m ? nameCell(egg.m) : esc(egg.key),
+            esc(label(target.m)),
+            island(target.i),
+            yes(target.active),
+            qty,
+            target.pinned
+              ? delivered
+              : manual in p
+                ? number(manual, qty) +
+                  ' <button data-auto="' +
+                  esc(manual) +
+                  '">Use automatic</button>'
+                : delivered,
+            qty - delivered,
+            yes(egg.sources.length),
+            order,
+          ],
+        );
+      break;
+    case "Wubbox":
+      headers = ["Monster", "Wubbox", "Island", "Boxed", "Capacity"];
+      info =
+        go("Wubbox sizes", "View capacities") +
+        " Filled totals are capped per island and rarity.";
+      for (const [m, v, , ids] of catalog.WubboxGrid)
+        for (const i of ids) {
+          const key = x.boxes[m + "." + i];
+          add(m, [i], p[key] ? "Boxed" : "Not boxed", v, "", () => [
+            nameCell(m),
+            v,
+            island(i),
+            tick(key),
+            ratio(...x.capacities[i + "." + v]),
+          ]);
+        }
+      break;
+    case "Wubbox sizes":
+      headers = ["Island", ...variants, "Notes"];
+      for (const [i, name, , , , note] of catalog.WubboxSizes)
+        add(null, [i], null, null, note, () => [
+          name,
+          ...variants.map((v) => ratio(...x.capacities[i + "." + v])),
+          esc(note),
+        ]);
+      break;
+    case "Monsters":
+      headers = [
+        "Monster",
+        "ID",
+        "Order ID",
+        "Class",
+        "Elements",
+        "Version",
+        "Islands",
+      ];
+      const elements = indexById(catalog.Element);
+      for (const row of catalog.Monsters) {
+        const [m, oid, , , name, cls] = row,
+          els = row
+            .slice(8, 13)
+            .filter(Boolean)
+            .map((id) => elements[id]);
+        add(
+          m,
+          (x.groups[m] || []).map((r) => r.i),
+          cls,
+          null,
+          [m, name, ...els.map((a) => a[2])].join(" "),
+          () => [
+            nameCell(m),
+            m,
+            oid,
+            cls,
+            els.map((a) => image(a[3]) + esc(a[2])).join(" "),
+            row[14],
+            go("Completionist", "Collection", "", m),
+          ],
+        );
+      }
+      break;
+    case "Islands":
+      headers = [
+        "ID",
+        "Order",
+        "Island",
+        "Normal",
+        "Titan skin",
+        "Seasonal skin",
+      ];
+      for (const [i, order, name, ...icons] of catalog.Islands)
+        add(null, [i], null, null, name, () => [
+          i,
+          order,
+          name,
+          ...icons.map(image),
+        ]);
+      break;
+    default:
+      const [table, cols] = {
+        Times: [
+          "Times",
+          [
+            "ID",
+            "Days",
+            "Hours",
+            "Minutes",
+            "Seconds",
+            "Total seconds",
+            "S",
+            "SI",
+            "SB",
+            "SIB",
+            "E",
+            "EI",
+            "EB",
+            "EIB",
+          ],
+        ],
+        Elements: ["Element", ["ID", "Order", "Element", "Icon"]],
+        Classes: ["Class", ["ID", "Order", "Class"]],
+        Rarities: ["Rarity", ["ID", "Variant", "Icon"]],
+      }[section];
+      headers = cols;
+      if (section === "Times")
+        info =
+          "S = Standard · E = Enhanced · I = Island skin · B = Titansoul boost";
+      for (const row of catalog[table])
+        add(null, null, null, null, row.join(" "), () =>
+          row.map((v) => (Number.isInteger(portraits[v]) ? image(v) : esc(v))),
+        );
+  }
+  options(
+    "island",
+    "All islands",
+    byIsland ? catalog.Islands.map((a) => a[2]) : [],
+  );
+  options(
+    "variant",
+    "All variants",
+    byVariant
+      ? catalog.Monsters.map((a) => a[6]).concat(
+          ["Zap eggs", "Zap requirements"].includes(section) ? ["Flex"] : [],
+        )
+      : [],
+  );
+  options("status", "All statuses", statuses);
+  options("method", "All methods", methods);
+  $("info").innerHTML = info;
+  const size = 60,
+    last = Math.max(0, Math.ceil(rows.length / size) - 1);
+  page = Math.min(last, Math.max(0, page));
+  $("table").innerHTML =
+    "<table><thead><tr>" +
+    headers.map((h) => "<th>" + h + "</th>").join("") +
+    "</tr></thead><tbody>" +
+    rows
+      .slice(page * size, page * size + size)
+      .map(
+        (fn) =>
+          "<tr>" +
+          fn()
+            .map((v) => "<td>" + v + "</td>")
+            .join("") +
+          "</tr>",
+      )
+      .join("") +
+    "</tbody></table>" +
+    (rows.length ? "" : "<p>No matches. Try clearing filters.</p>");
+  $("pages").innerHTML =
+    '<button data-page="-1" ' +
+    (!page ? "disabled" : "") +
+    ">Previous</button> " +
+    rows.length +
+    " rows · Page " +
+    (page + 1) +
+    " of " +
+    (last + 1) +
+    ' <button data-page="1" ' +
+    (page === last ? "disabled" : "") +
+    ">Next</button>";
+}
+model = calculate(state.progress, events());
+render();
