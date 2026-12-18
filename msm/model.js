@@ -1,4 +1,4 @@
-﻿// IDs, not row positions, identify progress when the catalogue is regenerated.
+// IDs, not row positions, identify progress when the catalogue is regenerated.
 const indexById = (rows) =>
   Object.fromEntries(rows.map((row) => [row[0], row]));
 const monsters = indexById(catalog.Monsters);
@@ -9,14 +9,62 @@ const island = (i) => islands[i][2];
 const variants = ["Common", "Rare", "Epic"];
 const noZap = (i) => i === 25 || i === 27;
 const natural = [1, 2, 3, 4, 5, 11, 12, 13, 14, 15];
-const home = [...natural, 17, 18, 19, 20, 21, 23, 30, 31, 32, 33];
-function sourceAllowed(dest, src) {
+// Only existing catalogue slots for the same monster and variant are considered.
+// See the wiki's Teleporting and Gold Island tables for destination exceptions.
+const magical = [19, 20, 21, 23, 30, 31, 32, 33];
+function sourceAllowed(dest, src, m) {
   if (src === dest) return false;
+  const [, , , , name, cls, variant] = monsters[m];
+  if (dest === 6 && name === "Jam Boree") return src === 25;
   if ([8, 40, 6, 9].includes(dest)) return natural.includes(src);
-  if (dest === 25) return home.includes(src) || src === 7;
-  if ([34, 35, 38, 39].includes(dest)) return src === 28;
-  if ([7, 27, 24, 29].includes(dest)) return home.includes(src);
-  return dest === 22 && ![10, 16, 26].includes(src);
+  if (dest === 25)
+    return (
+      cls === "Seasonal" &&
+      [...natural, 7, 8, 17, 18, ...magical, 24].includes(src)
+    );
+  if ([34, 35, 38, 39].includes(dest))
+    return (
+      src === 28 &&
+      variant === "Common" &&
+      monsters[m].slice(8, 13).filter(Boolean).length === 4
+    );
+  if (dest === 7) return cls === "Ethereal" && natural.includes(src);
+  if (dest === 27)
+    return cls === "Mythical" && [...natural, 17, 18].includes(src);
+  if (dest === 24 || dest === 29)
+    return cls === "Magical" && magical.includes(src);
+  return (
+    dest === 22 &&
+    [...natural, ...magical, 7, 8, 17, 18, 25, 34, 35, 38, 39, 40].includes(src)
+  );
+}
+
+// Keep each boost-adjusted time aligned with exactly the islands and methods it covers.
+function availableGroups(missing, iid, method) {
+  const groups = new Map();
+  for (const r of missing) {
+    if (iid && iid !== r.i) continue;
+    const market = r.direct === "Market";
+    const methods = [
+      market && "Market",
+      r.shop && "StarShop",
+      r.breed && "Breeding",
+      r.sources.length && "Transfer",
+    ];
+    if (r.direct && !market && !r.shop && !r.breed) methods.push(r.direct);
+    if (method && !methods.includes(method)) continue;
+    const key = [r.time, market, r.shop, r.breed].join("|");
+    if (!groups.has(key))
+      groups.set(key, {
+        time: r.time,
+        market,
+        shop: r.shop,
+        breed: r.breed,
+        slots: [],
+      });
+    groups.get(key).slots.push(r);
+  }
+  return [...groups.values()];
 }
 
 function calculate(p, events) {
@@ -211,18 +259,15 @@ function calculate(p, events) {
   for (const rows of Object.values(groups)) {
     for (const r of rows) {
       const { i, owned, box, styles, styled, checked, checks } = r;
-      const source =
-        !owned &&
-        !r.direct &&
-        rows.find(
-          (a) =>
-            sourceAllowed(i, a.i) &&
-            (a.direct || ([6, 9].includes(i) && a.owned)),
-        );
-      r.from = source ? island(source.i) : "";
+      r.sources = owned
+        ? []
+        : rows
+            .filter((a) => a.owned && sourceAllowed(i, a.i, r.m))
+            .map((a) => a.i);
+      r.from = !r.direct && r.sources.length ? island(r.sources[0]) : "";
       r.way =
         r.direct ||
-        (source
+        (r.from
           ? r.method === "Transfer"
             ? "Transfer"
             : "Teleport"
@@ -237,36 +282,9 @@ function calculate(p, events) {
       .filter((r) => r.now)
       .sort((a, b) => islands[a.i][1] - islands[b.i][1]);
     if (!missing.length) continue;
-    const { m, i, box, breed } = missing[0],
-      egg = eggs[m];
-    const needed = egg?.items.some((a) => a.delivered < a.qty);
-    const type = rows.some((r) => r.breed)
-      ? "Breed"
-      : rows.some((r) => r.shop)
-        ? "StarShop only"
-        : "Other";
-    const priority =
-      needed && breed && !noZap(i)
-        ? "1 Zapping"
-        : box && !p[box]
-          ? "2 Wubbox"
-          : "3 Collection";
-    const zap = !needed
-      ? ""
-      : type === "Breed"
-        ? noZap(i)
-          ? "Breed on another island for Zapping"
-          : "Breed for Zapping"
-        : type === "StarShop only"
-          ? "StarShop only – can't supply eggs"
-          : "Not breedable now";
-    now.push({ m, missing, type, priority, zap });
+    now.push({ m: missing[0].m, missing });
   }
-  now.sort(
-    (a, b) =>
-      a.priority.localeCompare(b.priority) ||
-      monsters[a.m][1] - monsters[b.m][1],
-  );
+  now.sort((a, b) => monsters[a.m][1] - monsters[b.m][1]);
   for (const s of Object.values(stats)) {
     s.progress =
       (s.owned + s.checked + s.styled) / (s.count + s.checks + s.styles) || 0;

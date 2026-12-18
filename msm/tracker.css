@@ -1140,7 +1140,8 @@ summary {
   th {
     padding: 8px;
   }
-  #table td:first-child {
+  #table:not(.available) td:first-child,
+  #table.available .monster-cell {
     position: sticky;
     left: 0;
     background: #1e1e32;
@@ -1188,5 +1189,99 @@ summary {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+}
+
+nav [data-go="Available monsters"] {
+  gap: 8px;
+  padding-inline: 10px;
+  font-size: 14px;
+}
+.available .slot-icons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  min-width: 88px;
+  max-width: 310px;
+}
+.available .availability-island {
+  display: inline-flex;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 0;
+  margin: 0;
+  border-radius: 8px;
+}
+.available .availability-island img {
+  width: 48px;
+  height: 38px;
+  object-fit: contain;
+}
+.available .availability-island:hover {
+  background: #474267;
+  border-color: var(--lilac);
+}
+.available th:nth-child(n + 4):nth-child(-n + 6),
+.available .method-cell {
+  text-align: center;
+  width: 1%;
+}
+.available .method-icon {
+  vertical-align: middle;
+  object-fit: contain;
+}
+.available .slot-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.available td {
+  padding-block: 7px;
+}
+.available .monster-continued td {
+  border-top: 1px dashed var(--line);
+}
+.available .monster-cell,
+.available td:not(.monster-cell) {
+  border-bottom: 0;
+}
+.available .monster-start td {
+  border-top: 1px solid #43415e;
+}
+.available tr:nth-child(even):not(:hover) {
+  background: transparent;
+}
+#table.available .monster-group:hover .monster-cell {
+  background: #282642;
+}
+.available .monster-cell {
+  width: 18%;
+}
+@media (max-width: 640px) {
+  .available .slot-icons {
+    min-width: 98px;
+    max-width: 150px;
+  }
+  .available .availability-island img {
+    width: 43px;
+    height: 35px;
+  }
+  .available .monster-cell .name {
+    min-width: 94px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .available .monster-cell .name span {
+    overflow-wrap: anywhere;
+  }
+  .available .method-icon {
+    width: 21px;
+    height: 21px;
+  }
+  .available th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 3;
   }
 }

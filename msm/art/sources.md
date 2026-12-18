@@ -46,4 +46,7 @@ My Singing Monsters artwork belongs to Big Blue Bubble. This unofficial fan trac
 - [toejammer.webp](https://mysingingmonsters.fandom.com/wiki/File:Toe_Jammer.png)
 - [noggin.webp](https://mysingingmonsters.fandom.com/wiki/File:Noggin.png)
 
+- [check.webp](https://mysingingmonsters.fandom.com/wiki/File:Check.png)
+- [cross.webp](https://mysingingmonsters.fandom.com/wiki/File:Cross.png)
+
 Nunito from Fontsource is licensed under the SIL Open Font License in OFL.txt.

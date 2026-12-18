@@ -1,6 +1,6 @@
 const strokes = {
   Overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
-  "Get now": "M13 2 4 14h7l-1 8 10-13h-8z",
+  "Available monsters": "M13 2 4 14h7l-1 8 10-13h-8z",
   Completionist: "M4 6 12 2l8 4v12l-8 4-8-4zM4 6l8 4 8-4M12 10v12",
   Boosts: "M4 14 12 6l8 8M4 21l8-8 8 8",
   Costumes: "M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0z",
@@ -141,7 +141,7 @@ function renderIslands() {
   </span>
  </button>
  ${islandLayout === "list" ? `<span>Level & likes <b>${ratio(checked, checks)}</b></span><span>Costumes <b>${ratio(styled, styles)}</b></span>` : ""}
- <button class="island-now" data-go="Get now" data-island="${i}" aria-label="${now} obtainable on ${esc(name)}">${glyph("Get now")}${now} now</button>
+ <button class="island-now" data-go="Available monsters" data-island="${i}" aria-label="${now} obtainable on ${esc(name)}">${glyph("Available monsters")}${now} now</button>
  </article>`,
       )
       .join("") || "<p>No matching islands.</p>";
@@ -170,8 +170,8 @@ function renderShell() {
     catalog.Islands.length +
     " islands";
   $("obtain").innerHTML =
-    glyph("Get now") +
-    "Get now <b>" +
+    glyph("Available monsters") +
+    "Available monsters <b>" +
     model.now.length +
     "</b>" +
     glyph("arrow");
@@ -186,7 +186,7 @@ function renderShell() {
     .map(
       ([name, [done, max]], j) => `
  <button data-go="${destinations[j]}">
- <span>${glyph(name === "Zapping" ? "Get now" : name)}${name}</span>
+ <span>${glyph(name === "Zapping" ? "Available monsters" : name)}${name}</span>
  <strong>${done.toLocaleString("en-US")} <small>/ ${max.toLocaleString("en-US")}</small></strong>
  <b>${pct(done / max || 0)}</b>
  <progress value="${done}" max="${max || 1}" aria-label="${name}"></progress></button>`,

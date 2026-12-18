@@ -8,7 +8,7 @@ const esc = (v) =>
 const storageKey = "msm.collection.v2";
 const sections = [
   "Overview",
-  "Get now",
+  "Available monsters",
   "Completionist",
   "Boosts",
   "Costumes",
@@ -308,6 +308,38 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+function islandShortcut(r, transfer = false) {
+  const detail = transfer
+    ? "Transfer from " + r.sources.map(island).join(", ")
+    : r.way + (r.from ? " from " + r.from : "");
+  const title = esc(island(r.i) + " · " + detail);
+  return `<button class="availability-island" data-go="Completionist" data-island="${r.i}" data-mid="${r.m}" title="${title}" aria-label="${title}"><img src="art/${r.i}.webp" alt=""></button>`;
+}
+function methodIcon(value) {
+  const answer = value ? "Yes" : "No";
+  return `<img class="method-icon" src="art/${value ? "check" : "cross"}.webp" width="24" height="24" alt="${answer}" title="${answer}">`;
+}
+function availableRows(m, groups) {
+  return groups
+    .map(({ time, market, shop, breed, slots }, index) => {
+      const transfers = slots.filter((r) => r.sources.length);
+      return `<tr class="${index === 0 ? "monster-start" : "monster-continued"}">
+      ${index === 0 ? `<td class="monster-cell" rowspan="${groups.length}">${nameCell(m)}</td>` : ""}
+      <td class="slot-time">${time === "0s" ? "" : esc(time)}</td>
+      <td><div class="slot-icons">${slots.map((r) => islandShortcut(r)).join("")}</div></td>
+      <td class="method-cell">${methodIcon(market)}</td>
+      <td class="method-cell">${methodIcon(shop)}</td>
+      <td class="method-cell">${methodIcon(breed)}</td>
+      <td><div class="slot-icons">${transfers.map((r) => islandShortcut(r, true)).join("") || methodIcon(false)}</div></td>
+    </tr>`;
+    })
+    .join("");
+}
+// One <tbody> per monster so hovering any of its rows also lights the shared monster cell.
+function availableGroup(m, groups) {
+  return `<tbody class="monster-group">${availableRows(m, groups)}</tbody>`;
+}
+
 function render() {
   const p = state.progress,
     x = model;
@@ -346,42 +378,49 @@ function render() {
     rows.push(cells);
   }
   switch (section) {
-    case "Get now":
+    case "Available monsters": {
       headers = [
         "Monster",
-        "Priority",
-        "Zap eggs",
-        "Missing islands and methods",
+        "Time",
+        "Missing island",
+        "Market",
+        "StarShop",
+        "Breeding",
+        "Transfer",
       ];
       info =
-        ["Breed", "StarShop only", "Other"]
-          .map((t) => t + " · " + x.now.filter((r) => r.type === t).length)
-          .join(" &nbsp; ") +
-        " &nbsp; Breed for Zapping · " +
-        x.now.filter((r) => r.zap === "Breed for Zapping").length;
-      for (const { m, missing, type, priority, zap } of x.now)
+        go("Boosts", "Island boosts") +
+        "Times include your boosts. Select an island to open its collection. Transfers require an owned source.";
+      methods.push("Market", "StarShop", "Breeding", "Transfer");
+      byIsland = byVariant = true;
+      for (const { m, missing } of x.now) {
+        for (const r of missing)
+          if (r.direct && r.direct !== "Market" && !r.shop && !r.breed)
+            methods.push(r.direct);
+        const groups = availableGroups(missing, iid, $("method").value);
+        if (!groups.length) continue;
+        const slots = groups.flatMap((g) => g.slots);
         add(
           m,
-          missing.map((r) => r.i),
-          priority,
-          type,
-          zap + " " + missing.map((r) => r.way).join(" "),
-          () => [
-            nameCell(m),
-            priority,
-            zap || "—",
-            missing
-              .map(
-                (r) =>
-                  go("Completionist", island(r.i), r.i, m) +
-                  " " +
-                  esc(r.way) +
-                  (r.from ? " from " + esc(r.from) : ""),
-              )
-              .join(" "),
-          ],
+          slots.map((r) => r.i),
+          null,
+          null,
+          slots
+            .map((r) =>
+              [
+                r.time,
+                r.way,
+                r.breed ? "Breeding" : "",
+                r.shop ? "StarShop" : "",
+                r.sources.length ? "Transfer" : "",
+              ].join(" "),
+            )
+            .join(" "),
+          () => availableGroup(m, groups),
         );
+      }
       break;
+    }
     case "Completionist":
     case "Monster-Island":
       const mapping = section === "Monster-Island";
@@ -793,29 +832,38 @@ function render() {
   const size = 60,
     last = Math.max(0, Math.ceil(rows.length / size) - 1);
   page = Math.min(last, Math.max(0, page));
+  const available = section === "Available monsters";
+  $("table").classList.toggle("available", available);
   $("table").innerHTML =
     "<table><thead><tr>" +
     headers.map((h) => "<th>" + h + "</th>").join("") +
-    "</tr></thead><tbody>" +
+    "</tr></thead>" +
+    (available ? "" : "<tbody>") +
     rows
       .slice(page * size, page * size + size)
-      .map(
-        (fn) =>
-          "<tr>" +
-          fn()
-            .map((v) => "<td>" + v + "</td>")
-            .join("") +
-          "</tr>",
+      .map((fn) =>
+        available
+          ? fn()
+          : "<tr>" +
+            fn()
+              .map((v) => "<td>" + v + "</td>")
+              .join("") +
+            "</tr>",
       )
       .join("") +
-    "</tbody></table>" +
+    (available ? "" : "</tbody>") +
+    "</table>" +
     (rows.length ? "" : "<p>No matches. Try clearing filters.</p>");
   $("pages").innerHTML =
     '<button data-page="-1" ' +
     (!page ? "disabled" : "") +
     ">Previous</button> " +
     rows.length +
-    " rows · Page " +
+    (available
+      ? rows.length === 1
+        ? " monster · Page "
+        : " monsters · Page "
+      : " rows · Page ") +
     (page + 1) +
     " of " +
     (last + 1) +
