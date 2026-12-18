@@ -1,0 +1,23 @@
+# Runs the website locally or on a server, the way GitHub Pages serves it.
+#   docker compose up -d --build     then open http://localhost:8080
+#   SITE_PORT=80 docker compose up -d --build     to use another port
+#   docker compose --profile dev up   serves your working files live on :8081 (no rebuild)
+services:
+  site:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: mysticfuego-site
+    ports:
+      - "${SITE_PORT:-8080}:80"
+    restart: unless-stopped
+
+  # Same server, but reads the repository folder directly so edits show on refresh.
+  dev:
+    profiles: [dev]
+    image: nginx:1.27-alpine
+    ports:
+      - "${DEV_PORT:-8081}:80"
+    volumes:
+      - .:/usr/share/nginx/html:ro
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro

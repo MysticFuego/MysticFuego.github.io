@@ -1,0 +1,7 @@
+# Keep the image to the website itself.
+.git
+.vscode
+.dockerignore
+docker
+compose.yaml
+**/__pycache__
