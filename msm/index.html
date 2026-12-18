@@ -1,27 +1,101 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>MSM collection tracker</title>
-    <link rel="stylesheet" href="tracker.css" />
+    <meta name="theme-color" content="#10101e" />
+    <title>MSM Tracker · My Singing Monsters</title>
+    <link rel="stylesheet" href="tracker.css?v=dashboard1" />
   </head>
   <body>
-    <header>
-      <div class="bar">
-        <a href="../index.html">← Home</a>
-        <h1>MSM collection</h1>
-        <button id="load">Import save</button
-        ><input id="file" type="file" accept=".json" hidden />
-        <button id="export">Export save</button
-        ><button id="reset">Reset</button>
-        <a href="legacy.html">Legacy tracker</a>
-      </div>
-      <p id="notice" role="status"></p>
-      <div id="totals"></div>
-    </header>
-    <main>
+    <aside id="rail">
+      <a class="brand" href="./" aria-label="MSM Tracker home">
+        <svg viewBox="0 0 48 48" width="42" height="42" aria-hidden="true">
+          <path
+            fill="#ac92ff"
+            d="M7 18Q1 13 5 3Q8 10 17 9Q24 6 31 9Q40 10 43 3Q47 13 41 18Q48 44 24 44Q0 44 7 18"
+          />
+          <g fill="white">
+            <circle cx="17" cy="22" r="7" />
+            <circle cx="31" cy="22" r="7" />
+          </g>
+          <path
+            stroke="#19142e"
+            stroke-width="6"
+            stroke-linecap="round"
+            d="M18 23h.1M30 23h.1"
+          />
+          <path fill="#211337" d="M15 31Q24 33 33 31Q25 46 15 31" />
+          <path fill="#fff" d="M18 31.5l4 .5-2 4z" /></svg
+        ><span>MSM <b>Tracker</b></span>
+      </a>
       <nav aria-label="Tracker sections"></nav>
+      <a href="../index.html" class="home">← Back to home</a>
+    </aside>
+    <button id="shade" aria-label="Close navigation" hidden></button>
+    <main>
+      <header>
+        <button
+          id="menu"
+          aria-label="Open navigation"
+          aria-controls="rail"
+          aria-expanded="false"
+        >
+          ☰
+        </button>
+        <h1 id="title">Overview</h1>
+        <p id="notice" role="status"></p>
+        <details id="saves">
+          <summary>Manage save</summary>
+          <div>
+            <button id="load">Import save</button>
+            <input id="file" type="file" accept=".json" hidden />
+            <button id="export">Export save</button>
+            <a href="legacy.html">Legacy tracker</a>
+            <button id="reset">Reset progress</button>
+          </div>
+        </details>
+      </header>
+
+      <section id="dashboard">
+        <div class="hero">
+          <div class="ensemble" aria-hidden="true">
+            <img class="pompom" src="art/pompom.webp" alt="" />
+            <img class="mammott" src="art/mammott.webp" alt="" />
+            <img class="toe" src="art/toejammer.webp" alt="" />
+            <img class="furcorn" src="art/furcorn.webp" alt="" />
+            <img class="noggin" src="art/noggin.webp" alt="" />
+          </div>
+          <div class="hero-copy">
+            <h2>My collection</h2>
+            <p id="owned"></p>
+            <button id="obtain" data-go="Get now"></button>
+          </div>
+        </div>
+        <div id="totals"></div>
+        <div class="island-tools">
+          <h2>My islands <span id="islandCount"></span></h2>
+          <label class="finder"
+            ><input
+              id="findIsland"
+              type="search"
+              placeholder="Search islands"
+              aria-label="Search islands"
+          /></label>
+          <select id="sort" aria-label="Sort islands">
+            <option value="order">Island order</option>
+            <option value="progress">Most complete</option>
+            <option value="remaining">Least complete</option>
+            <option value="now">Most obtainable</option>
+            <option value="name">Name A–Z</option>
+          </select>
+          <div id="layouts">
+            <button aria-label="Island cards" data-layout="cards"></button
+            ><button aria-label="Island list" data-layout="list"></button>
+          </div>
+        </div>
+        <div id="islandsView"></div>
+      </section>
       <section id="planner" hidden></section>
       <div class="bar" id="filters">
         <input
@@ -39,6 +113,10 @@
       <div id="info"></div>
       <div id="table"></div>
       <div class="bar" id="pages"></div>
+      <footer>
+        Unofficial fan tracker · My Singing Monsters artwork © Big Blue Bubble
+        · <a href="art/sources.md">Credits</a>
+      </footer>
     </main>
     <script src="catalog.js"></script>
     <script src="portraits.js"></script>
@@ -46,7 +124,8 @@
     <script src="availability.js"></script>
     <script src="deadlines.js"></script>
     <script src="planner.js"></script>
-    <script src="planner-ui.js"></script>
-    <script src="tracker.js"></script>
+    <script src="planner-ui.js?v=dashboard1"></script>
+    <script src="dashboard.js"></script>
+    <script src="tracker.js?v=dashboard1"></script>
   </body>
 </html>

@@ -68,6 +68,7 @@ function renderPlanner() {
     .filter((t) => !o.ids.includes(t.m));
   const box = $("planner");
   const expanded = box.querySelector("#structures")?.open;
+  const settingsOpen = box.querySelector("#timing")?.open;
   const stale = results.some(
     (r) => !r.complete && r.end && r.end <= now && r.runs.length,
   );
@@ -95,8 +96,8 @@ function renderPlanner() {
  <button data-action="clear">Clear plan</button>
  ${go("Boosts", "Island boosts")} ${go("Availability", "Availability")}
  </div>
- <p>Plan from your collection or add a target to try it first. Times assume successful breeds, free structures and immediate zaps unless marked Hold. All times are local.</p>
- <details id="structures" ${expanded || !Object.keys(o.lanes).length ? "open" : ""}><summary>Islands & structures · ${Object.keys(o.lanes).length} islands · ${Object.values(o.lanes).reduce((a, b) => a + b, 0)} structures</summary>
+ <p>Times are local and assume successful breeds. Zap as soon as an egg is ready unless the schedule says to hold it.</p>
+ <details id="structures" ${(expanded ?? !Object.keys(o.lanes).length) ? "open" : ""}><summary>Islands & structures · ${Object.keys(o.lanes).length} islands · ${Object.values(o.lanes).reduce((a, b) => a + b, 0)} structures</summary>
  <p>Defaults to one structure on islands with owned monsters. Both structures use that island’s boosts.</p>
  <div class="bar"><button data-action="all">All islands</button><button data-action="none">None</button></div>
  <div class="lanes">${breedingIslands
@@ -107,10 +108,11 @@ function renderPlanner() {
  ${Array.from({ length: o.lanes[i] || 0 }, (_, j) => `<label>#${j + 1} busy until <input type="datetime-local" step="1" data-busy="${i}.${j + 1}" value="${localInput(o.busy[i + "." + (j + 1)])}"></label>`).join("")}</div>`,
    )
    .join("")}</div></details>
+ <details id="timing" ${settingsOpen ? "open" : ""}><summary>Timing & offers ? ${o.gap} min between runs ? ${o.buffer} min to spare</summary>
  <div class="bar settings"><label>Minutes between runs <input type="number" min="0" max="1440" data-opt="gap" value="${o.gap}"></label>
  <label>Minutes to spare <input type="number" min="0" max="1440" data-opt="buffer" value="${o.buffer}"></label>
  <label>Limited breeding ends <input type="datetime-local" step="1" data-opt="until" value="${localInput(o.until)}"></label></div>
- <small>Offers checked ${when(Date.parse(state.availability?.checked || catalog.checked))}. For limited eggs, refresh availability and enter the earliest applicable breeding cutoff. Without it, only permanent sources are used.</small>
+ <small>Offers checked ${when(Date.parse(state.availability?.checked || catalog.checked))}. For limited eggs, refresh availability and enter the earliest applicable breeding cutoff. Without it, only permanent sources are used.</small></details>
  <h2>Inventories · ${results.length}</h2>
  ${watchlist(results, safeRuns)}
  <div class="inventory">${results.map((r) => inventoryCard(r, o, now)).join("") || "Choose a monster above to see its requirements and breeding schedule."}</div>

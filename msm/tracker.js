@@ -1,4 +1,4 @@
-﻿const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id);
 const esc = (v) =>
   String(v ?? "")
     .replaceAll("&", "&amp;")
@@ -91,6 +91,10 @@ function validate(s) {
   return s;
 }
 function notice(message) {
+  $("notice").toggleAttribute(
+    "data-quiet",
+    ["Local save", "Saved locally"].includes(message),
+  );
   $("notice").textContent = message;
 }
 let unreadableSave = false;
@@ -100,10 +104,10 @@ try {
   state = saved || seed ? validate(JSON.parse(saved || seed)) : blank();
   notice(
     saved
-      ? "Saved on this browser. Export a copy to move devices."
+      ? "Saved locally"
       : seed
         ? "Loaded your Excel progress. Changes save in this browser. Export a copy to move devices."
-        : "Import your Excel progress JSON, or start a new collection here. Saves stay in this browser.",
+        : "Local save",
   );
 } catch (e) {
   unreadableSave = true;
@@ -111,7 +115,7 @@ try {
   notice("Could not load local progress. " + e.message);
 }
 const events = () => state.availability?.events || catalog.events;
-function update(next, message = "Saved on this browser.") {
+function update(next, message = "Saved locally") {
   try {
     if (
       unreadableSave &&
@@ -177,9 +181,8 @@ function image(key) {
   return `<span class="portrait" aria-hidden="true" style="background-image:var(--sheet-${Math.floor(index / 64)},url(icons-${Math.floor(index / 64)}.webp));background-position:-${(offset % 8) * 40}px -${Math.floor(offset / 8) * 40}px"></span>`;
 }
 function nameCell(m) {
-  return (
-    '<span class="name">' + image(monsters[m][3]) + esc(label(m)) + "</span>"
-  );
+  const [, , , icon, name, , variant] = monsters[m];
+  return `<span class="name">${image(icon)}<span>${esc(name)}<small class="${esc(variant)}">${esc(variant)}</small></span></span>`;
 }
 const tick = (key, enabled = true, title = key) =>
   key
@@ -234,6 +237,8 @@ function options(id, title, items) {
   if ([...el.options].some((o) => o.value === old)) el.value = old;
 }
 function navigate(name, i = "", m = "") {
+  toggleMenu(false);
+
   section = name;
   page = 0;
   $("search").value = m ? label(m) : "";
@@ -247,6 +252,7 @@ function navigate(name, i = "", m = "") {
   $("island").value = i ? island(i) : "";
   $("table").scrollTop = 0;
   render();
+  window.scrollTo(0, 0);
 }
 $("clear").onclick = () => navigate(section);
 $("filters").oninput = () => {
@@ -305,40 +311,7 @@ document.addEventListener("click", async (e) => {
 function render() {
   const p = state.progress,
     x = model;
-  $("totals").innerHTML = Object.entries(x.totals)
-    .map(
-      ([name, [done, total]]) =>
-        "<div>" +
-        name +
-        "<br><strong>" +
-        done +
-        " / " +
-        total +
-        "</strong> · " +
-        pct(done / total || 0) +
-        '<progress aria-label="' +
-        name +
-        '" max="' +
-        (total || 1) +
-        '" value="' +
-        done +
-        '"></progress></div>',
-    )
-    .join("");
-  const nav = document.querySelector("nav");
-  if (nav.dataset.active !== section) {
-    nav.innerHTML = sections.map((n) => go(n, n)).join("");
-    nav.children[sections.indexOf(section)].setAttribute(
-      "aria-pressed",
-      "true",
-    );
-    nav.dataset.active = section;
-  }
-  const planning = section === "Inventory planner";
-  for (const id of ["filters", "info", "table", "pages"])
-    $(id).hidden = planning;
-  $("planner").hidden = !planning;
-  if (planning) return renderPlanner();
+  if (renderShell()) return;
   const rows = [],
     statuses = [],
     methods = [];
@@ -373,30 +346,6 @@ function render() {
     rows.push(cells);
   }
   switch (section) {
-    case "Overview":
-      headers = [
-        "Island",
-        "Progress",
-        "Owned",
-        "Get now",
-        "Level & likes",
-        "Costumes",
-      ];
-      info =
-        go("Get now", x.now.length + " obtainable monsters") +
-        " Select an island to open its collection.";
-      for (const [i, , name, icon] of catalog.Islands) {
-        const s = x.stats[i];
-        add(null, null, null, null, name, () => [
-          image(icon) + go("Completionist", name, i),
-          pct(s.progress),
-          ratio(s.owned, s.count),
-          go("Get now", s.now, i),
-          ratio(s.checked, s.checks),
-          ratio(s.styled, s.styles),
-        ]);
-      }
-      break;
     case "Get now":
       headers = [
         "Monster",
@@ -874,5 +823,6 @@ function render() {
     (page === last ? "disabled" : "") +
     ">Next</button>";
 }
+initShell();
 model = calculate(state.progress, events());
 render();
