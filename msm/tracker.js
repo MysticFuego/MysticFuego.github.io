@@ -19,6 +19,7 @@ const sections = [
   "Zap requirements",
   "Wubbox",
   "Wubbox sizes",
+  "Island grid",
   "Monster-Island",
   "Monsters",
   "Islands",

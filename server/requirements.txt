@@ -1,0 +1,4 @@
+# The MSM OIG solver's needs (its Excel and plot output aren't used here).
+ortools>=9.10
+numpy>=1.24
+psutil>=5.9

@@ -1,7 +1,10 @@
-# Runs the website locally or on a server, the way GitHub Pages serves it.
+# Runs the website locally or on a server, the way GitHub Pages serves it,
+# plus the Island grid solver behind it at /api/grid.
 #   docker compose up -d --build     then open http://localhost:8080
 #   SITE_PORT=80 docker compose up -d --build     to use another port
 #   docker compose --profile dev up   serves your working files live on :8081 (no rebuild)
+# The tracker on GitHub Pages can use the solver too: its Island grid page
+# looks for it at http://localhost:8080.
 services:
   site:
     build:
@@ -10,6 +13,24 @@ services:
     image: mysticfuego-site
     ports:
       - "${SITE_PORT:-8080}:80"
+    restart: unless-stopped
+
+  # Island grid optimizer: the MSM OIG solver, from GitHub by default. To use a
+  # local copy (e.g. commits not pushed yet), point OIG_SOURCE at its folder:
+  #   OIG_SOURCE="C:/path/to/MSM OIG" docker compose up -d --build
+  # Rebuild after solver changes: docker compose build grid
+  grid:
+    build:
+      context: server
+      additional_contexts:
+        oig: ${OIG_SOURCE:-https://github.com/MysticFuego/MSM-OIG.git#main}
+    image: mysticfuego-grid
+    environment:
+      # Other sites whose pages may use the solver. Add ",null" for the tracker
+      # opened from a downloaded file.
+      GRID_ORIGINS: ${GRID_ORIGINS:-https://mysticfuego.github.io}
+      GRID_WORKERS: ${GRID_WORKERS:-}           # empty = automatic (up to 8)
+      GRID_MAX_SECONDS: ${GRID_MAX_SECONDS:-3600}  # a solve is stopped after this
     restart: unless-stopped
 
   # Same server, but reads the repository folder directly so edits show on refresh.

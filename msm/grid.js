@@ -1,0 +1,1260 @@
+// Island grid: island layouts from the MSM OIG solver (server/grid_server.py).
+// The solver runs on the server. This page keeps each island's settings in
+// this browser, sends them as a job, follows its log and draws the layout.
+const gridStoreKey = "msm.grid.v1";
+const gridSizes = [4, 3, 2, 1];
+const gridStructureSets = {
+  all: [
+    ["Nursery", 4, 2],
+    ["Storage", 4, 1],
+    ["Bakery", 3, 5],
+    ["Mine", 3, 1],
+    ["UT", 3, 1],
+    ["WT", 1, 10],
+    ["ColossEye", 1, 1],
+  ],
+  mirror: [
+    ["Nursery", 4, 2],
+    ["Storage", 4, 1],
+    ["Bakery", 3, 5],
+    ["Mine", 3, 1],
+    ["UT", 3, 1],
+    ["WT", 1, 10],
+  ],
+  essentials: [
+    ["Nursery", 4, 2],
+    ["Storage", 4, 1],
+    ["Mine", 3, 1],
+    ["UT", 3, 1],
+    ["WT", 1, 10],
+  ],
+};
+// [name, size, income per monster, beds, max]
+const gridCatalogs = {
+  natural: [
+    ["Wubbox", 4, 750855, 1],
+    ["Werdo", 2, 408799, 1],
+    ["Dipster", 1, 18771, 0, 54],
+    ["E Dipster", 1, 23483, 0, 28],
+    ["R Dipster", 2, 37562, 0, 7],
+  ],
+  veveine: [["Veveine", 2, 87645, 1]],
+  ethereal: [
+    ["Monculus", 2, 696, 1],
+    ["Dipster", 1, 58, 0, 54],
+    ["E Dipster", 1, 73, 0, 28],
+  ],
+};
+// island: [island id, structures, extras, beds, trios by size, other monsters by size, shape]
+const gridPresets = {
+  Plant: [
+    1,
+    "all",
+    "natural",
+    36,
+    { 3: 1, 2: 14, 1: 3 },
+    { 4: 3, 2: 10, 1: 14 },
+  ],
+  "Mirror Plant": [
+    11,
+    "mirror",
+    "natural",
+    36,
+    { 3: 1, 2: 14, 1: 3 },
+    { 4: 3, 2: 10, 1: 14 },
+  ],
+  Cold: [
+    2,
+    "all",
+    "natural",
+    36,
+    { 3: 3, 2: 12, 1: 3 },
+    { 4: 3, 2: 10, 1: 14 },
+  ],
+  "Mirror Cold": [
+    12,
+    "mirror",
+    "natural",
+    36,
+    { 3: 3, 2: 12, 1: 3 },
+    { 4: 3, 2: 10, 1: 14 },
+  ],
+  Air: [3, "all", "natural", 28, { 3: 2, 2: 16, 1: 1 }, { 4: 3, 2: 10, 1: 14 }],
+  "Mirror Air": [
+    13,
+    "mirror",
+    "natural",
+    28,
+    { 3: 2, 2: 16, 1: 1 },
+    { 4: 3, 2: 10, 1: 14 },
+  ],
+  Water: [
+    4,
+    "all",
+    "natural",
+    34,
+    { 3: 4, 2: 12, 1: 2 },
+    { 4: 3, 3: 1, 2: 9, 1: 14 },
+  ],
+  "Mirror Water": [
+    14,
+    "mirror",
+    "natural",
+    34,
+    { 3: 4, 2: 12, 1: 2 },
+    { 4: 3, 3: 1, 2: 9, 1: 14 },
+  ],
+  Earth: [
+    5,
+    "all",
+    "natural",
+    38,
+    { 3: 1, 2: 13, 1: 4 },
+    { 4: 3, 2: 9, 1: 14 },
+  ],
+  "Mirror Earth": [
+    15,
+    "mirror",
+    "natural",
+    38,
+    { 3: 1, 2: 13, 1: 4 },
+    { 4: 3, 2: 9, 1: 14 },
+  ],
+  Shugabush: [8, "mirror", "veveine", 19, { 3: 2, 2: 4, 1: 2 }, { 2: 8 }],
+  Ethereal: [
+    7,
+    "essentials",
+    "ethereal",
+    "",
+    { 3: 1, 2: 15 },
+    { 4: 3, 2: 7, 1: 14 },
+  ],
+  Haven: [
+    17,
+    "all",
+    "natural",
+    39,
+    { 3: 2, 2: 14, 1: 2 },
+    { 4: 3, 2: 9, 1: 14 },
+    "Haven",
+  ],
+  Light: [
+    23,
+    "all",
+    "natural",
+    36,
+    { 3: 4, 2: 14, 1: 3 },
+    { 4: 1, 2: 38, 1: 14 },
+  ],
+  Crystal: [39, "all", "", "", { 3: 3, 2: 10 }, {}, "Crystal"],
+};
+const gridShapes = ["Original", "Platformless", "Dotless", "Haven", "Crystal"];
+// The solver's own colours: lighter = smaller.
+const gridShades = {
+  structure: { 1: "#dce8f5", 2: "#a9c4e2", 3: "#6f9fd1", 4: "#3e79b2" },
+  collection: { 1: "#f8d6d6", 2: "#f2a7a7", 3: "#e46f6f", 4: "#d64545" },
+  fill: { 1: "#d9f0d2", 2: "#a9d99b", 3: "#78c266", 4: "#4aa64a" },
+};
+const gridExtraColors = [
+  "#9467bd",
+  "#f58518",
+  "#17becf",
+  "#eeca3b",
+  "#ff9da6",
+  "#8c564b",
+  "#b5bd61",
+  "#7f7f7f",
+];
+const gridLive = {}; // island -> what the server last said about its job
+let gridStore = gridLoad(),
+  gridInfo = null,
+  gridChecked = 0,
+  gridChecking = null,
+  gridTimer = 0,
+  gridCheckTimer = 0;
+
+function gridLoad() {
+  const empty = {
+    server: "",
+    island: "Plant",
+    view: "island",
+    islands: {},
+    results: {},
+    jobs: {},
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(gridStoreKey));
+    if (saved && typeof saved === "object") return { ...empty, ...saved };
+  } catch {}
+  return empty;
+}
+function gridSave() {
+  try {
+    localStorage.setItem(gridStoreKey, JSON.stringify(gridStore));
+  } catch (e) {
+    notice("Island grid settings were not saved. " + e.message);
+  }
+}
+function gridPreset(name) {
+  const [, set, extras, beds, trios, others, shape = "Original"] =
+    gridPresets[name];
+  return {
+    shape,
+    structures: gridStructureSets[set].map(([name, size, count]) => ({
+      name,
+      size,
+      count,
+    })),
+    collection: Object.fromEntries(
+      gridSizes.map((s) => [
+        s,
+        { trios: trios[s] || 0, others: others[s] || 0, back: s === 4 },
+      ]),
+    ),
+    mode: extras ? "income" : "fill",
+    beds,
+    extras: (gridCatalogs[extras] || []).map(
+      ([name, size, income, beds, max = ""]) => ({
+        name,
+        size,
+        income,
+        beds,
+        min: "",
+        max,
+        back: true,
+      }),
+    ),
+    fill: 2,
+    locked: [],
+    flipUp: false,
+    optimal: true,
+    timeLimit: 300,
+    arrange: 160,
+    symmetry: true,
+    trioGap: 1,
+  };
+}
+function gridSettings(name = gridStore.island) {
+  if (!gridPresets[name]) name = gridStore.island = "Plant";
+  return (gridStore.islands[name] ??= gridPreset(name));
+}
+
+// ---- server --------------------------------------------------------------- //
+function gridBase() {
+  let s = (gridStore.server || "").trim().replace(/\/+$/, "");
+  if (!s)
+    s =
+      location.protocol === "file:" || location.hostname.endsWith("github.io")
+        ? "http://localhost:8080"
+        : location.origin;
+  if (!/^https?:\/\//i.test(s)) s = "http://" + s;
+  return /\/api\/grid$/.test(s) ? s : s + "/api/grid";
+}
+async function gridApi(path, init = {}, base = gridBase()) {
+  let r;
+  try {
+    r = await fetch(base + path, { cache: "no-store", ...init });
+  } catch {
+    throw Object.assign(
+      Error("Can't reach the solver at " + base.replace(/\/api\/grid$/, "")),
+      { offline: true },
+    );
+  }
+  let body = null;
+  try {
+    body = await r.json();
+  } catch {}
+  if (!r.ok)
+    throw Object.assign(
+      Error(body?.error || "The solver answered " + r.status + "."),
+      { status: r.status },
+    );
+  return body;
+}
+function gridCheck(force = false) {
+  if (gridChecking) return gridChecking;
+  if (
+    !force &&
+    gridInfo &&
+    gridInfo.base === gridBase() &&
+    Date.now() - gridChecked < 30000
+  )
+    return Promise.resolve(gridInfo);
+  const base = gridBase();
+  gridChecking = gridApi("/info", {}, base)
+    .then((info) => ({ ...info, base }))
+    .catch((e) => ({ offline: true, error: e.message, base }))
+    .then((info) => {
+      gridInfo = info;
+      gridChecked = Date.now();
+      gridChecking = null;
+      if (section === "Island grid") renderGrid();
+      return info;
+    });
+  return gridChecking;
+}
+function gridPayload(s) {
+  const n = (v) => (v === "" || v == null ? 0 : +v);
+  const out = {
+    csv: s.shape,
+    structures: s.structures
+      .filter((r) => n(r.count) > 0)
+      .map((r) => [r.name.trim(), +r.size, n(r.count)]),
+    trios: {},
+    individuals: {},
+    back: [],
+    locked: s.locked.map((l) => ({
+      what: l.what,
+      ...(l.size ? { size: l.size } : {}),
+      at: l.at.trim().toUpperCase(),
+    })),
+    flip_up: s.flipUp,
+  };
+  for (const z of gridSizes) {
+    const c = s.collection[z];
+    if (n(c.trios)) out.trios[z] = n(c.trios);
+    if (n(c.others)) out.individuals[z] = n(c.others);
+    if (c.back) out.back.push(z);
+  }
+  if (s.mode === "income") {
+    out.catalog = s.extras.map((e) => ({
+      name: e.name.trim(),
+      size: +e.size,
+      income: n(e.income),
+      beds: n(e.beds),
+      back: e.back,
+      ...(e.min === "" ? {} : { min: n(e.min) }),
+      ...(e.max === "" ? {} : { max: n(e.max) }),
+    }));
+    if (s.beds !== "") out.beds = n(s.beds);
+  } else out.fill = +s.fill;
+  return out;
+}
+function gridOptions(s) {
+  return {
+    time_limit: s.optimal ? null : Math.max(5, +s.timeLimit || 300),
+    arrange_time_limit: Math.max(5, +s.arrange || 160),
+    symmetry: s.symmetry,
+    trio_gap: Math.min(5, Math.max(0, Math.round(+s.trioGap || 0))),
+  };
+}
+function gridProblem(s) {
+  if (s.structures.some((r) => !r.name.trim()))
+    return "Every structure needs a name.";
+  if (s.mode === "income" && !s.extras.length)
+    return "Add at least one extra, or switch to fill squares.";
+  if (s.mode === "income" && s.extras.some((e) => !e.name.trim()))
+    return "Every extra needs a name.";
+  if (s.locked.some((l) => !/^\s*[a-z]{1,2}\d{1,3}\s*$/i.test(l.at)))
+    return "Give every locked piece a cell like N3 (its top-left tile).";
+  return "";
+}
+function gridSent(s) {
+  return JSON.stringify([gridPayload(s), gridOptions(s)]);
+}
+async function gridRun() {
+  const name = gridStore.island,
+    s = gridSettings();
+  const problem = gridProblem(s);
+  if (problem) {
+    gridLive[name] = { state: "invalid", error: problem, log: [] };
+    return renderGrid();
+  }
+  const base = gridBase();
+  gridLive[name] = { state: "sending", log: [], next: 0 };
+  renderGrid();
+  try {
+    const job = await gridApi(
+      "/jobs",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          island: name,
+          settings: gridPayload(s),
+          options: gridOptions(s),
+        }),
+      },
+      base,
+    );
+    gridStore.jobs[name] = { id: job.id, base, sent: gridSent(s) };
+    gridLive[name] = { ...job, log: [], next: 0 };
+    gridSave();
+    gridPollSoon(800);
+  } catch (e) {
+    gridLive[name] = { state: "failed", error: e.message, log: [] };
+    if (e.offline) gridInfo = { offline: true, error: e.message, base };
+  }
+  renderGrid();
+}
+async function gridStop() {
+  const name = gridStore.island,
+    job = gridStore.jobs[name];
+  if (!job) return;
+  try {
+    await gridApi("/jobs/" + job.id, { method: "DELETE" }, job.base);
+  } catch (e) {
+    notice("Couldn't stop the solver. " + e.message);
+  }
+  gridPollSoon(300);
+}
+function gridPollSoon(ms = 1500) {
+  clearTimeout(gridTimer);
+  gridTimer = setTimeout(gridPoll, ms);
+}
+async function gridPoll() {
+  for (const [name, job] of Object.entries(gridStore.jobs)) {
+    const live = (gridLive[name] ??= { log: [], next: 0 });
+    try {
+      const v = await gridApi(
+        "/jobs/" + job.id + "?since=" + (live.next || 0),
+        {},
+        job.base,
+      );
+      Object.assign(live, v, {
+        log: [...(live.log || []), ...v.log],
+        offline: false,
+      });
+      if (["done", "failed", "stopped"].includes(v.state)) {
+        delete gridStore.jobs[name];
+        if (v.result)
+          gridStore.results[name] = {
+            result: v.result,
+            log: live.log,
+            at: Date.now(),
+            sent: job.sent,
+          };
+        gridSave();
+        if (v.result)
+          notice(
+            name +
+              " layout is ready" +
+              (section === "Island grid" ? "." : " in Island grid."),
+          );
+      }
+    } catch (e) {
+      if (e.status === 404) {
+        delete gridStore.jobs[name];
+        Object.assign(live, {
+          state: "failed",
+          error:
+            "The solver no longer has this job (it may have restarted). Run it again.",
+        });
+        gridSave();
+      } else live.offline = true;
+    }
+  }
+  if (section === "Island grid") gridUpdatePanel();
+  if (Object.keys(gridStore.jobs).length)
+    gridPollSoon(section === "Island grid" ? 1500 : 5000);
+}
+// ---- grid geometry (the solver's own rules, for the shape preview) -------- //
+function gridCell(x, y) {
+  let col = "",
+    n = x + 1;
+  while (n) {
+    const r = (n - 1) % 26;
+    col = String.fromCharCode(65 + r) + col;
+    n = Math.floor((n - 1) / 26);
+  }
+  return col + (y + 1);
+}
+function gridOpen(rows) {
+  const cells = [];
+  rows.forEach((row, y) =>
+    [...row].forEach((ch, x) => ch === "." && cells.push([x, y])),
+  );
+  return cells;
+}
+function gridAxisOf(rows) {
+  const cells = gridOpen(rows),
+    open = new Set(cells.map(([x, y]) => x + "," + y)),
+    H = rows.length,
+    W = rows[0].length;
+  let best = null;
+  for (const [kind, from, to] of [
+    ["anti", 0, H + W],
+    ["main", -H, W + 1],
+  ])
+    for (let c = from; c < to; c++) {
+      let matched = 0;
+      for (const [x, y] of cells)
+        if (
+          open.has(
+            kind === "anti" ? c - y + "," + (c - x) : y + c + "," + (x - c),
+          )
+        )
+          matched++;
+      if (!best || matched > best.matched)
+        best = { kind, c, matched, total: cells.length };
+    }
+  return best;
+}
+function gridUpOf(axis, flip) {
+  const v = axis.kind === "anti" ? [0.7071, -0.7071] : [-0.7071, -0.7071];
+  return flip ? [-v[0], -v[1]] : v;
+}
+function gridTopOf(rows, axis, flip) {
+  const sign = flip ? -1 : 1,
+    depth = ([x, y]) =>
+      sign * (axis.kind === "anti" ? 2 * (y - x) : 2 * (x + y)),
+    off = ([x, y]) =>
+      Math.abs(axis.kind === "anti" ? x + y - axis.c : x - y - axis.c),
+    cells = gridOpen(rows),
+    best = Math.min(...cells.map(depth));
+  return cells
+    .filter((p) => depth(p) === best)
+    .reduce((a, b) => (off(b) < off(a) ? b : a));
+}
+
+// ---- drawing -------------------------------------------------------------- //
+function gridLockSize(l, s) {
+  if (l.size) return +l.size;
+  return +(
+    s.structures.find((r) => r.name === l.what)?.size ||
+    s.extras.find((e) => e.name === l.what)?.size ||
+    1
+  );
+}
+function gridMatches(l, p) {
+  if (gridCell(p.x, p.y) !== l.at.trim().toUpperCase()) return false;
+  if (l.what === "collection" || l.what === "structure")
+    return p.group === l.what && p.s === +l.size;
+  return p.kind === l.what;
+}
+function gridName(p) {
+  if (p.group === "collection") return "Collection monster";
+  if (p.group === "fill") return "Fill square";
+  if (/^structure \d/.test(p.kind)) return "Structure";
+  return p.kind;
+}
+function gridInk(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#17162b" : "#fff";
+}
+function gridDim(hex, f) {
+  return (
+    "#" +
+    [1, 3, 5]
+      .map((i) =>
+        Math.round(parseInt(hex.slice(i, i + 2), 16) * f)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+  );
+}
+function gridColors(r) {
+  const colors = {};
+  let extra = 0;
+  for (const k of r.kinds)
+    colors[k.name] =
+      k.group === "extra"
+        ? gridExtraColors[extra++ % gridExtraColors.length]
+        : null;
+  return (p) => colors[p.kind] || gridShades[p.group]?.[p.s] || "#888";
+}
+// Extras drawn with a monster portrait: the tracker's art for that name.
+const gridPortraitNames = {
+  veveine: "viveine",
+  dipster: "do",
+  "e dipster": "mi",
+  "r dipster": "re",
+};
+const gridPortraits = new Map();
+// A sprite sheet's address: the page's --sheet-N image when it has one (the
+// self-contained copy embeds them), else the file next to the page.
+function gridSheet(n) {
+  const v = getComputedStyle(document.documentElement)
+    .getPropertyValue("--sheet-" + n)
+    .trim();
+  return /^url\(/.test(v)
+    ? v.replace(/^url\(\s*["']?|["']?\s*\)$/g, "")
+    : "icons-" + n + ".webp";
+}
+function gridPortrait(name) {
+  const key = name.toLowerCase();
+  if (!gridPortraits.has(key)) {
+    const want = gridPortraitNames[key] || key,
+      m = catalog.Monsters.find((r) => r[4].toLowerCase() === want),
+      index = m ? portraits[m[3]] : undefined,
+      offset = index % 64;
+    gridPortraits.set(
+      key,
+      Number.isInteger(index)
+        ? {
+            sheet: Math.floor(index / 64),
+            x: (offset % 8) * 40,
+            y: Math.floor(offset / 8) * 40,
+          }
+        : null,
+    );
+  }
+  return gridPortraits.get(key);
+}
+function gridLabel(p, island) {
+  if (p.trio) return "T" + p.trio;
+  if (p.group === "collection" || p.group === "fill") return "";
+  const name = gridName(p);
+  if (name === "Structure") return "";
+  if (p.s === 1) {
+    const words = name.split(/\s+/);
+    return words.length > 1
+      ? words
+          .map((w) => w[0])
+          .join("")
+          .slice(0, 2)
+      : name.slice(0, 2);
+  }
+  const font = gridFont(p.s, island);
+  return name.slice(
+    0,
+    Math.max(2, Math.floor((p.s * (island ? 1.25 : 1) - 0.2) / (0.56 * font))),
+  );
+}
+const gridFont = (s, island) =>
+  (island ? [0, 0.36, 0.5, 0.66, 0.8] : [0, 0.42, 0.6, 0.8, 0.95])[s];
+// Back-to-front order for the raised pieces: a piece is drawn after every
+// piece it stands in front of (pieces never overlap, so one grid axis
+// separates any two of them).
+function gridOrder(items, front) {
+  const n = items.length,
+    after = items.map(() => []),
+    deg = new Array(n).fill(0),
+    sep = (a0, a1, b0, b1, dir) =>
+      a1 <= b0 ? (dir > 0 ? -1 : 1) : b1 <= a0 ? (dir > 0 ? 1 : -1) : 0;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) {
+      const A = items[i],
+        B = items[j];
+      if (A.x1 <= B.x0 || B.x1 <= A.x0 || A.y1 <= B.y0 || B.y1 <= A.y0)
+        continue;
+      const ox = sep(A.p.x, A.p.x + A.p.s, B.p.x, B.p.x + B.p.s, front[0]),
+        oy = sep(A.p.y, A.p.y + A.p.s, B.p.y, B.p.y + B.p.s, front[1]),
+        o = ox && oy && ox !== oy ? 0 : ox || oy;
+      if (o < 0) {
+        after[i].push(j);
+        deg[j]++;
+      } else if (o > 0) {
+        after[j].push(i);
+        deg[i]++;
+      }
+    }
+  const out = [],
+    done = new Array(n).fill(false);
+  for (let k = 0; k < n; k++) {
+    let pick = -1;
+    for (let i = 0; i < n; i++)
+      if (
+        !done[i] &&
+        (pick < 0 ||
+          (deg[i] === 0) > (deg[pick] === 0) ||
+          ((deg[i] === 0) === (deg[pick] === 0) &&
+            items[i].depth < items[pick].depth))
+      )
+        pick = i;
+    done[pick] = true;
+    out.push(items[pick]);
+    for (const j of after[pick]) deg[j]--;
+  }
+  return out;
+}
+function gridScene(name) {
+  const s = gridSettings(name),
+    saved = gridStore.results[name],
+    r = saved?.result;
+  const rows = r?.grid || gridInfo?.masks?.[s.shape];
+  if (!rows) return null;
+  const axis = r?.axis || gridAxisOf(rows),
+    up = r?.up || gridUpOf(axis, s.flipUp),
+    top = r?.top || gridTopOf(rows, axis, s.flipUp),
+    island = gridStore.view !== "grid",
+    turn = island ? Math.atan2(-1, 0) - Math.atan2(up[1], up[0]) : 0,
+    cos = Math.cos(turn),
+    sin = Math.sin(turn),
+    squash = island ? 0.5 : 1,
+    front = [-up[0], -up[1]];
+  const P = (x, y) => [x * cos - y * sin, (x * sin + y * cos) * squash];
+  const f = (v) => +v.toFixed(3);
+  const pts = (list) => list.map(([a, b]) => f(a) + "," + f(b)).join(" ");
+  const corners = (x, y, w) => [
+    P(x, y),
+    P(x + w, y),
+    P(x + w, y + w),
+    P(x, y + w),
+  ];
+  const raise = (list, h) => list.map(([a, b]) => [a, b - h]);
+  const open = gridOpen(rows);
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  const grow = ([a, b]) => {
+    x0 = Math.min(x0, a);
+    y0 = Math.min(y0, b);
+    x1 = Math.max(x1, a);
+    y1 = Math.max(y1, b);
+  };
+  for (const [x, y] of open) corners(x, y, 1).forEach(grow);
+  const placements = r?.placements || [];
+  const covered = new Set();
+  for (const p of placements)
+    for (let dy = 0; dy < p.s; dy++)
+      for (let dx = 0; dx < p.s; dx++) covered.add(p.x + dx + "," + (p.y + dy));
+  const color = r ? gridColors(r) : () => "#888";
+  const locks = s.locked.filter((l) => l.at.trim());
+  let items = placements.map((p, i) => {
+    const c = corners(p.x, p.y, p.s),
+      h = !island
+        ? 0
+        : p.group === "structure"
+          ? 0.3 + 0.2 * p.s
+          : p.group === "fill"
+            ? 0.12
+            : 0.18 + 0.08 * p.s,
+      art = p.group === "extra" ? gridPortrait(p.kind) : null,
+      t = raise(c, h),
+      cx = t.reduce((n, q) => n + q[0], 0) / 4,
+      cy = t.reduce((n, q) => n + q[1], 0) / 4,
+      w = art ? (island ? 0.44 * p.s * 1.414 : 0.78 * p.s) : 0,
+      depth = (p.x + p.s / 2) * front[0] + (p.y + p.s / 2) * front[1];
+    c.forEach(grow);
+    t.forEach(grow);
+    if (art) grow([cx, island ? cy + 0.15 * w - w : cy - w / 2]);
+    const ys = [...c, ...t].map((q) => q[1]),
+      xs = c.map((q) => q[0]);
+    return {
+      p,
+      i,
+      c,
+      t,
+      h,
+      art,
+      w,
+      cx,
+      cy,
+      depth,
+      x0: Math.min(...xs),
+      x1: Math.max(...xs),
+      y0: Math.min(...ys) - (art && island ? w : 0),
+      y1: Math.max(...ys),
+    };
+  });
+  if (island) items = gridOrder(items, front);
+  const pad = 0.8,
+    sheets = new Set();
+  let svg = `<svg class="grid-map ${island ? "island" : "flat"}" viewBox="${f(x0 - pad)} ${f(y0 - pad)} ${f(x1 - x0 + 2 * pad)} ${f(y1 - y0 + 2 * pad)}" role="img" aria-label="${esc(name)} layout">
+ <defs><pattern id="gridHatch" width="0.45" height="0.45" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.14" height="0.45" fill="#11101f" opacity="0.5"/></pattern>
+ <marker id="gridArrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#f2b701"/></marker></defs>`;
+  svg += `<g class="tiles">${open
+    .filter(([x, y]) => !covered.has(x + "," + y))
+    .map(
+      ([x, y]) =>
+        `<polygon points="${pts(corners(x, y, 1))}"><title>${gridCell(x, y)}</title></polygon>`,
+    )
+    .join("")}</g>`;
+  const W = rows[0].length,
+    line =
+      axis.kind === "anti"
+        ? [P(-3, axis.c + 4), P(W + 3, axis.c - 2 - W)]
+        : [P(-3, -3 - axis.c), P(W + 3, W + 3 - axis.c)];
+  svg += `<line class="axis" x1="${f(line[0][0])}" y1="${f(line[0][1])}" x2="${f(line[1][0])}" y2="${f(line[1][1])}"/>`;
+  svg += items
+    .map(({ p, i, c, t, h, art, w, cx, cy }) => {
+      const fill = color(p),
+        locked = locks.some((l) => gridMatches(l, p)),
+        text =
+          art && !p.trio
+            ? ""
+            : island && p.s === 1 && !art
+              ? ""
+              : gridLabel(p, island),
+        title = `${gridName(p)} · ${p.s}×${p.s} at ${gridCell(p.x, p.y)}${p.trio ? " · trio T" + p.trio : ""}${locked ? " · locked" : ""}`;
+      let sides = "";
+      if (h) {
+        const b = c.reduce((best, q, k) => (q[1] > c[best][1] ? k : best), 0),
+          [l, rr] = [c[(b + 3) % 4], c[(b + 1) % 4]].sort(
+            (u, v) => u[0] - v[0],
+          ),
+          B = c[b];
+        sides = `<polygon class="side" points="${pts([l, B, ...raise([B, l], h)])}" fill="${gridDim(fill, 0.76)}"/><polygon class="side" points="${pts([B, rr, ...raise([rr, B], h)])}" fill="${gridDim(fill, 0.6)}"/>`;
+      }
+      const image = art
+        ? (() => {
+            // the portrait's 40px cell of its sprite sheet, scaled to w and clipped
+            const X = cx - w / 2,
+              Y = island ? cy + 0.15 * w - w : cy - w / 2,
+              k = w / 40;
+            sheets.add(art.sheet);
+            return `<clipPath id="gridArt${i}"><rect x="${f(X)}" y="${f(Y)}" width="${f(w)}" height="${f(w)}" rx="${f(w * 0.14)}"/></clipPath><g class="grid-art" clip-path="url(#gridArt${i})"><use href="#gridSheet${art.sheet}" transform="translate(${f(X - art.x * k)} ${f(Y - art.y * k)}) scale(${f(k)})"/></g>`;
+          })()
+        : "";
+      return `<g class="piece${locked ? " locked" : ""}" data-p="${i}" tabindex="0" role="button" aria-label="${esc(title)}. ${locked ? "Unlock" : "Lock it here"}"><title>${esc(title)} — click to ${locked ? "unlock" : "lock it here"}</title>${sides}<polygon class="top" points="${pts(t)}" fill="${fill}"/>${locked ? `<polygon class="hatch" points="${pts(t)}"/>` : ""}${image}${text ? `<text x="${f(cx)}" y="${f(art ? cy + 0.25 : cy)}" font-size="${gridFont(p.s, island)}" fill="${gridInk(fill)}">${esc(text)}</text>` : ""}</g>`;
+    })
+    .join("");
+  svg += locks
+    .filter((l) => !placements.some((p) => gridMatches(l, p)))
+    .map((l) => {
+      const m = /^([a-z]+)(\d+)$/i.exec(l.at.trim());
+      if (!m) return "";
+      let x = 0;
+      for (const ch of m[1].toUpperCase()) x = x * 26 + ch.charCodeAt(0) - 64;
+      return `<polygon class="pending" points="${pts(corners(x - 1, +m[2] - 1, gridLockSize(l, s)))}"><title>${esc(l.what === "collection" ? "Collection monster" : l.what)} locked at ${esc(l.at.toUpperCase())} (next run)</title></polygon>`;
+    })
+    .join("");
+  if (!island) {
+    const [tx, ty] = [top[0] + 0.5, top[1] + 0.5],
+      [ax, ay] = P(tx - 6 * up[0], ty - 6 * up[1]),
+      [bx, by] = P(tx - 1.2 * up[0], ty - 1.2 * up[1]);
+    svg += `<line class="up" x1="${f(ax)}" y1="${f(ay)}" x2="${f(bx)}" y2="${f(by)}" marker-end="url(#gridArrow)"/><text class="up-label" x="${f(ax)}" y="${f(ay + 0.9)}">in-game up</text>`;
+  }
+  svg += `<defs>${[...sheets].map((n) => `<image id="gridSheet${n}" href="${gridSheet(n)}" width="320" height="320" preserveAspectRatio="xMinYMin meet"/>`).join("")}</defs>`;
+  return { svg: svg + "</svg>", tiles: open.length, pieces: placements.length };
+}
+function gridLegend(r, s) {
+  const chip = (bg, text, cls = "") =>
+    `<span class="${cls}"><i style="background:${bg}"></i>${esc(text)}</span>`;
+  const items = [];
+  if (r) {
+    const color = gridColors(r);
+    items.push(
+      chip(
+        `linear-gradient(90deg,${Object.values(gridShades.structure).join(",")})`,
+        "Structures",
+      ),
+      chip(
+        `linear-gradient(90deg,${Object.values(gridShades.collection).join(",")})`,
+        "Collection (T = trio)",
+      ),
+    );
+    for (const k of r.kinds)
+      if (k.group === "extra" && k.count)
+        items.push(chip(color({ kind: k.name }), k.name + " ×" + k.count));
+      else if (k.group === "fill" && k.count)
+        items.push(
+          chip(gridShades.fill[k.size], `Fill ${k.size}×${k.size} ×${k.count}`),
+        );
+  }
+  if (s.locked.length) items.push(chip("", "Locked", "hatched"));
+  items.push(chip("", "Mirror axis", "axis-key"));
+  return `<div class="grid-legend">${items.join("")}</div>`;
+}
+const gridTime = (sec) => {
+  sec = Math.round(sec || 0);
+  if (sec < 60) return sec + "s";
+  const m = Math.floor(sec / 60);
+  return m < 60
+    ? m + "m " + String(sec % 60).padStart(2, "0") + "s"
+    : Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m";
+};
+const gridNum = (n) =>
+  n == null
+    ? "—"
+    : Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+function gridTiles(r) {
+  const tiles = [];
+  if (r.mode === "income")
+    tiles.push([
+      "Income",
+      gridNum(r.income),
+      r.packing_optimal
+        ? "Proven best"
+        : "Best possible " + gridNum(r.income_bound),
+    ]);
+  else
+    tiles.push([
+      `Fill ${r.fill_size}×${r.fill_size}`,
+      gridNum(r.fill),
+      r.packing_optimal
+        ? "Proven best"
+        : "Best possible " + gridNum(r.fill_bound),
+    ]);
+  if (r.mode === "income") {
+    const mix = Object.entries(r.mix).filter(([, n]) => n);
+    tiles.push([
+      "Extras",
+      mix.map(([k, n]) => n + " " + k).join(" · ") || "None",
+      r.beds != null
+        ? `Beds ${r.beds_used} / ${r.beds}`
+        : r.beds_used + " beds",
+    ]);
+  }
+  if (r.mirrored != null)
+    tiles.push([
+      "Mirrored structures",
+      r.mirrored + " / " + r.structures_total,
+      (r.symmetry_optimal ? "Proven best" : "Up to " + r.mirrored_bound) +
+        (r.same_type != null ? ` · ${r.same_type} same type opposite` : ""),
+    ]);
+  const trios = Object.entries(r.trios).sort((a, b) => b[0] - a[0]);
+  if (trios.length)
+    tiles.push([
+      "Trios kept together",
+      trios.map(([z, [f, w]]) => `${z}×${z} ${f}/${w}`).join(" · "),
+      r.trio_gap
+        ? `Within ${r.trio_gap} tile${r.trio_gap > 1 ? "s" : ""}`
+        : "Touching",
+    ]);
+  tiles.push([
+    "Free tiles",
+    r.free_cells,
+    "Solved in " + gridTime(r.seconds?.total),
+  ]);
+  return `<div class="grid-tiles">${tiles.map(([k, v, sub]) => `<div><span>${esc(k)}</span><strong>${esc(v)}</strong><small>${esc(sub)}</small></div>`).join("")}</div>`;
+}
+function gridLog(lines, open) {
+  if (!lines?.length) return "";
+  return `<details class="grid-log"${open ? " open" : ""}><summary>Solver log</summary><ol>${lines.map(([t, m]) => `<li><time>${gridTime(t)}</time>${esc(m)}</li>`).join("")}</ol></details>`;
+}
+
+// ---- page ----------------------------------------------------------------- //
+function gridRunBox(name) {
+  const job = gridStore.jobs[name],
+    live = gridLive[name];
+  if (job || live?.state === "sending") {
+    const last = live?.log?.at(-1)?.[1];
+    const head = live?.offline
+      ? "Lost contact with the solver, retrying…"
+      : live?.state === "running"
+        ? "Optimizing · " + gridTime(live.elapsed)
+        : live?.state === "sending"
+          ? "Sending…"
+          : live?.position > 1
+            ? "Waiting in line · " + (live.position - 1) + " ahead"
+            : "Starting…";
+    return `<div class="grid-run busy"><span class="spinner" aria-hidden="true"></span><div><b>${esc(head)}</b><small>${esc(last || "The solver packs the island first, then mirrors and tidies it.")}</small></div>${job ? '<button data-grid="stop">Stop</button>' : ""}</div>`;
+  }
+  if (live?.error)
+    return `<div class="grid-run failed"><div><b>${live.state === "stopped" ? "Stopped" : live.state === "invalid" ? "Check the settings" : "Couldn't finish"}</b><small>${esc(live.error)}</small></div></div>`;
+  return "";
+}
+function gridPanel() {
+  const name = gridStore.island,
+    s = gridSettings(),
+    saved = gridStore.results[name],
+    r = saved?.result,
+    live = gridLive[name],
+    busy = !!gridStore.jobs[name];
+  let html = gridRunBox(name);
+  if (r) html += gridTiles(r);
+  const scene = gridScene(name);
+  if (scene) {
+    const changed = r && saved.sent !== gridSent(s),
+      chips = [
+        r?.mode === "income"
+          ? glyph("bed") +
+            r.beds_used +
+            (r.beds != null ? "/" + r.beds : "") +
+            " beds"
+          : "",
+        r ? glyph("pin") + scene.pieces + " placed" : "",
+        glyph("Overview") + scene.tiles + " tiles",
+      ].filter(Boolean);
+    html += `<div class="grid-view">
+ <div class="grid-tools"><span>${r ? `Layout from ${esc(new Date(saved.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}${changed ? ' · <b class="stale">settings changed since</b>' : ""}` : `${esc(s.shape)} shape · press Optimize for a layout`}</span>
+ <div class="seg" role="group" aria-label="View"><button data-grid="view" data-view="island" aria-pressed="${gridStore.view !== "grid"}">Island view</button><button data-grid="view" data-view="grid" aria-pressed="${gridStore.view === "grid"}">Grid view</button></div></div>
+ <div class="grid-scene"><div class="grid-scene-head"><h2>${esc(name)}</h2><div class="grid-chips">${chips.map((c) => `<span>${c}</span>`).join("")}</div></div>
+ <div class="grid-canvas">${scene.svg}</div></div>${gridLegend(r, s)}
+ <p class="grid-hint">${r ? "Click a piece to lock it where it is for the next run; click it again to unlock. " : ""}Hover a tile to see its cell name.</p></div>`;
+  } else if (gridInfo?.offline)
+    html += `<div class="grid-empty"><b>The solver isn't reachable</b><p>${esc(gridInfo.error)}.</p><p>Start it with <code>docker compose up -d --build</code> in the website folder, then reload this page. Change the address under <i>Solver server</i> if it runs somewhere else.</p></div>`;
+  else
+    html += `<div class="grid-empty"><span class="spinner" aria-hidden="true"></span> Connecting to the solver…</div>`;
+  if (busy || !r) html += gridLog(live?.log, busy);
+  else html += gridLog(saved.log, false);
+  if (r?.summary?.length)
+    html += `<details class="grid-log"><summary>Details</summary><table>${r.summary.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table></details>`;
+  return html;
+}
+function gridUpdatePanel() {
+  const el = document.getElementById("gridPanel");
+  if (!el) return;
+  const open = [...el.querySelectorAll("details")].map((d) => d.open);
+  el.innerHTML = gridPanel();
+  el.querySelectorAll("details").forEach((d, i) => {
+    if (open[i] != null && !gridStore.jobs[gridStore.island]) d.open = open[i];
+  });
+  const run = document.querySelector('#grid [data-grid="run"]');
+  if (run) run.disabled = !!gridStore.jobs[gridStore.island];
+}
+function gridStatus() {
+  if (!gridInfo) return ["checking", "Checking the solver…"];
+  if (gridInfo.offline) return ["offline", "Solver offline"];
+  return [
+    "online",
+    `Solver online · ${gridInfo.workers} workers${gridInfo.queue ? ` · ${gridInfo.queue} in line` : ""}`,
+  ];
+}
+function gridForm(s) {
+  const num = (path, v, extra = "") =>
+    `<input type="number" min="0" step="1" data-f="${path}" value="${esc(v)}" ${extra}>`;
+  const size = (path, v, sizes = gridSizes) =>
+    `<select data-f="${path}" data-num>${sizes.map((z) => `<option value="${z}"${+v === z ? " selected" : ""}>${z}×${z}</option>`).join("")}</select>`;
+  const del = (list, i, what) =>
+    `<button class="grid-del" data-grid="del" data-list="${list}" data-i="${i}" aria-label="Remove ${esc(what)}">×</button>`;
+  const lockOptions = (l) => {
+    const opts = [
+      ...new Set(s.structures.map((r) => r.name.trim()).filter(Boolean)),
+    ].map((n) => ["name:" + n, n]);
+    if (s.mode === "income")
+      for (const e of s.extras)
+        if (e.name.trim() && !opts.some(([v]) => v === "name:" + e.name.trim()))
+          opts.push(["name:" + e.name.trim(), e.name.trim()]);
+    for (const z of gridSizes)
+      opts.push(["collection:" + z, `Collection ${z}×${z}`]);
+    const value =
+      l.what === "collection" || l.what === "structure"
+        ? l.what + ":" + l.size
+        : "name:" + l.what;
+    if (!opts.some(([v]) => v === value))
+      opts.unshift([
+        value,
+        l.what === "structure" ? `Structure ${l.size}×${l.size}` : l.what,
+      ]);
+    return opts
+      .map(
+        ([v, t]) =>
+          `<option value="${esc(v)}"${v === value ? " selected" : ""}>${esc(t)}</option>`,
+      )
+      .join("");
+  };
+  const count = (rows) => rows.reduce((n, r) => n + (+r.count || 0), 0);
+  const monsters = gridSizes.reduce(
+    (n, z) =>
+      n + 3 * (+s.collection[z].trios || 0) + (+s.collection[z].others || 0),
+    0,
+  );
+  return `<details class="grid-card" open><summary>Structures <small>${count(s.structures)}</small></summary>
+ <table class="grid-table"><thead><tr><th>Name</th><th>Size</th><th>Count</th><th></th></tr></thead><tbody>
+ ${s.structures.map((r, i) => `<tr><td><input data-f="structures.${i}.name" value="${esc(r.name)}" maxlength="30" aria-label="Structure name"></td><td>${size(`structures.${i}.size`, r.size)}</td><td>${num(`structures.${i}.count`, r.count, 'max="99" aria-label="Count"')}</td><td>${del("structures", i, r.name)}</td></tr>`).join("")}
+ </tbody></table><button data-grid="add" data-list="structures">Add structure</button></details>
+ <details class="grid-card" open><summary>Collection <small>${monsters} monsters</small></summary>
+ <p>Trios are groups of 3 identical monsters kept side by side. <i>Others</i> are the rest. <i>Back</i> puts that size behind, with the extras.</p>
+ <table class="grid-table"><thead><tr><th>Size</th><th>Trios</th><th>Others</th><th>Back</th></tr></thead><tbody>
+ ${gridSizes.map((z) => `<tr><th>${z}×${z}</th><td>${num(`collection.${z}.trios`, s.collection[z].trios, `max="99" aria-label="${z}×${z} trios"`)}</td><td>${num(`collection.${z}.others`, s.collection[z].others, `max="400" aria-label="Other ${z}×${z} monsters"`)}</td><td><input type="checkbox" data-f="collection.${z}.back" aria-label="${z}×${z} at the back"${s.collection[z].back ? " checked" : ""}></td></tr>`).join("")}
+ </tbody></table></details>
+ <details class="grid-card" open><summary>Space left over</summary>
+ <div class="seg grid-mode" role="radiogroup" aria-label="Use the space left over for">
+ <label><input type="radio" name="gridMode" value="income" data-f="mode"${s.mode === "income" ? " checked" : ""}>Income extras</label>
+ <label><input type="radio" name="gridMode" value="fill" data-f="mode"${s.mode === "fill" ? " checked" : ""}>Fill squares</label></div>
+ ${
+   s.mode === "income"
+     ? `<p>The solver picks how many of each extra to place for the most income.</p>
+ <label class="grid-field">Beds the extras use (exactly) <input type="number" min="0" step="1" data-f="beds" value="${esc(s.beds)}" placeholder="No limit"></label>
+ <div class="grid-scroll"><table class="grid-table extras"><thead><tr><th>Name</th><th>Size</th><th>Income</th><th>Beds</th><th>Min</th><th>Max</th><th>Back</th><th></th></tr></thead><tbody>
+ ${s.extras.map((e, i) => `<tr><td><input data-f="extras.${i}.name" value="${esc(e.name)}" maxlength="30" aria-label="Extra name"></td><td>${size(`extras.${i}.size`, e.size)}</td><td><input type="number" min="0" step="any" data-f="extras.${i}.income" data-dec value="${esc(e.income)}" aria-label="Income"></td><td>${num(`extras.${i}.beds`, e.beds, 'max="99" aria-label="Beds"')}</td><td>${num(`extras.${i}.min`, e.min, 'placeholder="0" aria-label="At least"')}</td><td>${num(`extras.${i}.max`, e.max, 'placeholder="Any" aria-label="At most"')}</td><td><input type="checkbox" data-f="extras.${i}.back" aria-label="At the back"${e.back ? " checked" : ""}></td><td>${del("extras", i, e.name)}</td></tr>`).join("")}
+ </tbody></table></div><button data-grid="add" data-list="extras">Add extra</button>`
+     : `<p>As many fill squares as fit in the space left over.</p><label class="grid-field">Fill square size ${size("fill", s.fill)}</label>`
+ }</details>
+ <details class="grid-card"${s.locked.length ? " open" : ""}><summary>Locked pieces <small>${s.locked.length}</small></summary>
+ <p>Click a piece on the layout to lock it where it is, or add one here by its top-left cell (e.g. N3).</p>
+ ${s.locked.length ? `<table class="grid-table"><tbody>${s.locked.map((l, i) => `<tr><td><select data-f="locked.${i}.pick" aria-label="Locked piece">${lockOptions(l)}</select></td><td><input data-f="locked.${i}.at" value="${esc(l.at)}" placeholder="N3" maxlength="5" size="5" aria-label="Cell"></td><td>${del("locked", i, "lock")}</td></tr>`).join("")}</tbody></table>` : ""}
+ <button data-grid="add" data-list="locked">Add lock</button></details>
+ <details class="grid-card"><summary>Solver</summary>
+ <label class="grid-check"><input type="checkbox" data-f="optimal"${s.optimal ? " checked" : ""}>Run until income and mirroring are proven best</label>
+ <label class="grid-field">Time limit, seconds <input type="number" min="5" step="1" data-f="timeLimit" value="${esc(s.timeLimit)}"${s.optimal ? " disabled" : ""}></label>
+ <label class="grid-field">Tidy-up limit, seconds <input type="number" min="5" step="1" data-f="arrange" value="${esc(s.arrange)}"></label>
+ <label class="grid-check"><input type="checkbox" data-f="symmetry"${s.symmetry ? " checked" : ""}>Mirror structures across the island</label>
+ <label class="grid-field">Trio spacing, tiles <input type="number" min="0" max="5" step="1" data-f="trioGap" value="${esc(s.trioGap)}"></label>
+ <label class="grid-check"><input type="checkbox" data-f="flipUp"${s.flipUp ? " checked" : ""}>The back of the island is at the other end</label>
+ <button data-grid="reset">Reset ${esc(gridStore.island)} to its preset</button></details>
+ <details class="grid-card"${gridInfo?.offline ? " open" : ""}><summary>Solver server</summary>
+ <label class="grid-field">Address <input data-grid-server value="${esc(gridStore.server)}" placeholder="${esc(gridBase().replace(/\/api\/grid$/, ""))}" spellcheck="false"></label>
+ <p>The solver runs in Docker next to this site: <code>docker compose up -d --build</code> in the website folder. Its site at <code>http://localhost:8080/msm/</code> uses it directly; this page can use it at <code>http://localhost:8080</code>.</p>
+ <button data-grid="check">Check again</button></details>`;
+}
+function renderGrid() {
+  const box = document.getElementById("grid"),
+    name = gridStore.island,
+    s = gridSettings(),
+    focus = document.activeElement,
+    key = box.contains(focus)
+      ? focus.dataset.f
+        ? `[data-f="${focus.dataset.f}"]` +
+          (focus.type === "radio" ? `[value="${focus.value}"]` : "")
+        : focus.matches("[data-grid-server]")
+          ? "[data-grid-server]"
+          : ""
+      : "";
+  let caret = null;
+  try {
+    caret = key ? [focus.selectionStart, focus.selectionEnd] : null;
+  } catch {}
+  const shapes = gridInfo?.masks ? Object.keys(gridInfo.masks) : gridShapes;
+  if (!shapes.includes(s.shape)) shapes.push(s.shape);
+  const [state, status] = gridStatus();
+  const open = [...box.querySelectorAll(".grid-settings > details")].map(
+    (d) => d.open,
+  );
+  box.innerHTML = `<div class="grid-head">
+ <img src="art/${gridPresets[name][0]}.webp" alt="">
+ <label><span>Island</span><select data-grid-island aria-label="Island">${Object.keys(
+   gridPresets,
+ )
+   .map((n) => `<option${n === name ? " selected" : ""}>${esc(n)}</option>`)
+   .join("")}</select></label>
+ <label><span>Shape</span><select data-f="shape" aria-label="Island shape">${shapes.map((m) => `<option${m === s.shape ? " selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
+ <span class="grid-status ${state}">${esc(status)}</span>
+ <button class="grid-go" data-grid="run"${gridStore.jobs[name] ? " disabled" : ""}>${glyph("Island grid")}Optimize</button></div>
+ <div class="grid-body"><div class="grid-settings">${gridForm(s)}</div><div class="grid-panel" id="gridPanel">${gridPanel()}</div></div>`;
+  if (open.length === box.querySelectorAll(".grid-settings > details").length)
+    box
+      .querySelectorAll(".grid-settings > details")
+      .forEach((d, i) => (d.open = open[i] || d.open));
+  if (key) {
+    const el = box.querySelector(key);
+    if (el) {
+      el.focus();
+      try {
+        if (caret?.[0] != null) el.setSelectionRange(...caret);
+      } catch {}
+    }
+  }
+  gridCheck();
+}
+function gridField(el) {
+  const s = gridSettings(),
+    path = el.dataset.f;
+  let v;
+  if (el.type === "checkbox") v = el.checked;
+  else if (el.type === "radio") {
+    if (!el.checked) return;
+    v = el.value;
+  } else if (el.type === "number")
+    v =
+      el.value === "" || Number.isNaN(el.valueAsNumber)
+        ? ""
+        : "dec" in el.dataset
+          ? Math.max(0, el.valueAsNumber)
+          : Math.max(0, Math.round(el.valueAsNumber));
+  else if ("num" in el.dataset) v = Number(el.value);
+  else v = el.value;
+  const keys = path.split("."),
+    last = keys.pop();
+  let o = s;
+  for (const k of keys) o = o[k];
+  if (last === "pick") {
+    const [kind, value] = v.split(/:(.*)/s);
+    if (kind === "name") {
+      o.what = value;
+      delete o.size;
+    } else Object.assign(o, { what: kind, size: +value });
+  } else o[last] = v;
+  gridSave();
+}
+function gridLockToggle(i) {
+  const s = gridSettings(),
+    p = gridStore.results[gridStore.island]?.result?.placements[i];
+  if (!p) return;
+  if (p.group === "fill")
+    return notice(
+      "Fill squares can't be locked; the solver puts them wherever room is left.",
+    );
+  const at = gridCell(p.x, p.y),
+    j = s.locked.findIndex((l) => gridMatches(l, p));
+  if (j >= 0) s.locked.splice(j, 1);
+  else
+    s.locked.push(
+      p.group === "collection" || /^structure \d/.test(p.kind)
+        ? { what: p.group, size: p.s, at }
+        : { what: p.kind, at },
+    );
+  gridSave();
+  renderGrid();
+  document.querySelector(`#grid [data-p="${i}"]`)?.focus();
+}
+(() => {
+  const box = document.getElementById("grid");
+  box.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.matches("[data-grid-server]")) {
+      gridStore.server = el.value.trim();
+      gridSave();
+      clearTimeout(gridCheckTimer);
+      gridCheckTimer = setTimeout(() => {
+        gridInfo = null;
+        gridCheck(true);
+      }, 700);
+    } else if (el.dataset.f && el.type !== "radio" && el.tagName !== "SELECT")
+      gridField(el);
+  });
+  box.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.matches("[data-grid-island]")) {
+      gridStore.island = el.value;
+      gridSave();
+      return renderGrid();
+    }
+    if (!el.dataset.f) return;
+    gridField(el);
+    // Typed values only refresh the layout side: redrawing the form would
+    // move the focus while tabbing to the next box.
+    if (el.tagName === "SELECT" || ["radio", "checkbox"].includes(el.type))
+      renderGrid();
+    else gridUpdatePanel();
+  });
+  box.addEventListener("click", (e) => {
+    const piece = e.target.closest("[data-p]");
+    if (piece) return gridLockToggle(+piece.dataset.p);
+    const b = e.target.closest("[data-grid]");
+    if (!b) return;
+    const name = gridStore.island,
+      s = gridSettings(),
+      d = b.dataset;
+    switch (d.grid) {
+      case "run":
+        return gridRun();
+      case "stop":
+        return gridStop();
+      case "check":
+        gridInfo = null;
+        gridCheck(true);
+        break;
+      case "view":
+        gridStore.view = d.view;
+        break;
+      case "add":
+        s[d.list].push(
+          d.list === "structures"
+            ? { name: "Decoration", size: 1, count: 1 }
+            : d.list === "extras"
+              ? {
+                  name: "",
+                  size: 2,
+                  income: 0,
+                  beds: 1,
+                  min: "",
+                  max: "",
+                  back: true,
+                }
+              : s.structures[0]
+                ? { what: s.structures[0].name, at: "" }
+                : { what: "collection", size: 2, at: "" },
+        );
+        break;
+      case "del":
+        s[d.list].splice(+d.i, 1);
+        break;
+      case "reset":
+        if (
+          !confirm(
+            `Reset ${name} to its preset? Its structures, collection, extras and locks go back to the defaults.`,
+          )
+        )
+          return;
+        delete gridStore.islands[name];
+        break;
+      default:
+        return;
+    }
+    gridSave();
+    renderGrid();
+  });
+  box.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-p]")) {
+      e.preventDefault();
+      gridLockToggle(+e.target.dataset.p);
+    }
+  });
+  if (Object.keys(gridStore.jobs).length) gridPollSoon(500);
+})();

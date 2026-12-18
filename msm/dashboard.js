@@ -12,6 +12,9 @@ const strokes = {
   "Zap requirements": "M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11",
   Wubbox: "M5 6h14l2 3v10l-3 2H6l-3-2V9zM12 6V2M8 11v2m8-2v2M9 17h6",
   "Wubbox sizes": "M3 15 15 3l6 6L9 21zM7 11l3 3m1-7 3 3",
+  "Island grid": "M12 2 22 12 12 22 2 12zM7 7l10 10M17 7 7 17",
+  bed: "M3 19V6m0 8h18v5m0-5v-2a3 3 0 0 0-3-3h-8v5M7 11h.01",
+  pin: "M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11zM12 10h.01",
   Reference: "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
   "Level & likes": "M12 21 4 13C-3 5 7 1 12 7c5-6 15-2 8 6z",
   Owned:
@@ -46,7 +49,8 @@ function initShell() {
   nav.innerHTML = `<h3>Collection</h3>${links(sections.slice(0, 6))}
  <h3>Zapping</h3>${links(sections.slice(6, 10))}
  <h3>Wubbox</h3>${links(sections.slice(10, 12))}
- <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(12))}</details>`;
+ <h3>Layout</h3>${links(sections.slice(12, 13))}
+ <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(13))}</details>`;
   $("menu").onclick = () => toggleMenu(true);
   $("shade").onclick = () => toggleMenu(false);
   document.addEventListener("keydown", (e) => {
@@ -148,19 +152,22 @@ function renderIslands() {
 }
 function renderShell() {
   const overview = section === "Overview",
-    planning = section === "Inventory planner";
+    planning = section === "Inventory planner",
+    gridding = section === "Island grid";
   $("title").textContent = section;
   document.title = section + " · MSM Tracker";
   for (const b of document.querySelectorAll("nav button"))
     b.setAttribute("aria-pressed", b.dataset.go === section);
-  if (sections.indexOf(section) >= 12)
+  if (sections.indexOf(section) >= 13)
     document.querySelector("nav details").open = true;
   for (const id of ["filters", "info", "table", "pages"])
-    $(id).hidden = overview || planning;
+    $(id).hidden = overview || planning || gridding;
   $("dashboard").hidden = !overview;
   $("planner").hidden = !planning;
+  $("grid").hidden = !gridding;
   if (planning) renderPlanner();
-  if (!overview) return planning;
+  if (gridding) renderGrid();
+  if (!overview) return planning || gridding;
   const [n, total] = model.totals.Owned;
   $("owned").textContent =
     n.toLocaleString("en-US") +

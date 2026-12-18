@@ -3,5 +3,6 @@
 .vscode
 .dockerignore
 docker
+server
 compose.yaml
 **/__pycache__
