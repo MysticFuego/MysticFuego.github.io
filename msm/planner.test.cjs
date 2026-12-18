@@ -1,0 +1,83 @@
+﻿// Run with node msm/planner.test.cjs
+const assert = require("node:assert/strict"),
+  fs = require("node:fs"),
+  vm = require("node:vm"),
+  path = require("node:path");
+const {
+  catalog,
+  calculate,
+  makeSchedule,
+  planOptions,
+  zapDays,
+  breedingIslands,
+  ascensionEnd,
+  DAY,
+  MIN,
+  rule,
+  validatePlan,
+} = vm.runInNewContext(
+  ["catalog", "model", "deadlines", "planner"]
+    .map((n) => fs.readFileSync(path.join(__dirname, n + ".js"), "utf8"))
+    .join("\n") +
+    "\n;({catalog,calculate,makeSchedule,planOptions,zapDays,breedingIslands,ascensionEnd,DAY,MIN,rule,validatePlan})",
+);
+const now = Date.UTC(2026, 11, 18, 16);
+const x = calculate({}, catalog.events),
+  o = planOptions({}, x);
+o.lanes = Object.fromEntries(breedingIslands.map((i) => [i, 1]));
+o.ids = Object.keys(zapDays).map(Number);
+validatePlan(o);
+assert.equal(o.ids.length, 32);
+assert.ok(Object.values(x.targets).every((t) => rule(t) !== "unknown"));
+const all = makeSchedule(x, o, now);
+assert.equal(
+  all.runs.length,
+  all.results.reduce((n, r) => n + r.t.total, 0),
+);
+const free = {};
+for (const r of all.runs) {
+  assert.ok(r.start >= (free[r.lane] || now));
+  assert.ok(r.zap >= r.ready && r.ready > r.start);
+  assert.ok(x.slots[r.m + "." + r.i].breed);
+  free[r.lane] = r.zap + o.gap * MIN;
+}
+for (const a of all.results) {
+  assert.equal(a.end, a.first + zapDays[a.t.m] * DAY);
+  assert.ok(a.last < a.end - o.buffer * MIN);
+  for (const b of a.t.items)
+    assert.equal(a.runs.filter((r) => r.key === b.egg.key).length, b.qty);
+}
+const sim = (ids, extra = {}, model = x) =>
+  makeSchedule(model, { ...o, ids, ...extra }, now);
+assert.equal(sim([92], { clocks: { 92: now - 2 * DAY } }).runs.length, 0);
+assert.equal(
+  sim([92], { clocks: { 92: now - 2 * DAY + 31 * MIN } }).runs.length,
+  0,
+);
+assert.equal(sim([92], { lanes: {} }).runs.length, 0);
+assert.equal(sim([160]).runs.length, 0);
+assert.equal(sim([90]).results[0].end, Infinity);
+assert.equal(sim([343]).results[0].end, Infinity);
+assert.equal(ascensionEnd(390, now), Date.UTC(2027, 0, 1, 15));
+assert.equal(ascensionEnd(363, now), 0);
+const p = calculate(
+  { "pinned.92": true, "active.92": true, "manual.92.11": 4 },
+  catalog.events,
+);
+assert.equal(sim([92], {}, p).runs.length, 0);
+assert.equal(sim([92], { clocks: { 92: now } }, p).runs.length, 4);
+assert.equal(
+  sim([92], { lanes: { 1: 1 }, busy: { 1.1: now + DAY } }).runs[0].start,
+  now + DAY,
+);
+const one = sim([92], { lanes: { 1: 1 } });
+const two = sim([92], { lanes: { 1: 2 } });
+assert.ok(two.results[0].last < one.results[0].last);
+assert.throws(() => validatePlan({ ...o, ids: [99999] }));
+console.log(
+  "Verified",
+  all.runs.length,
+  "non-overlapping deliveries for",
+  all.results.length,
+  "timed targets",
+);
