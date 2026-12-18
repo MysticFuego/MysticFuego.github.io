@@ -11,7 +11,8 @@ at a time (the solver already keeps every core busy); the rest wait in line.
     GET    /api/grid/jobs/<id>?since=N   state, log lines from N on, layout when done
     DELETE /api/grid/jobs/<id>           stop it, or take it out of the line
 
-Without Docker:  OIG_PATH="path/to/MSM OIG" python server/grid_server.py
+Without Docker:  double-click server/start-solver.cmd (Windows), or
+                 OIG_PATH="path/to/MSM OIG" python server/grid_server.py
 Environment: OIG_PATH (folder with the msm package and the island CSVs),
 GRID_PORT (8000), GRID_ORIGINS (other sites whose pages may call it, comma
 separated; "null" = pages opened from a file), GRID_WORKERS (solver workers,

@@ -171,7 +171,8 @@ let gridStore = gridLoad(),
   gridChecked = 0,
   gridChecking = null,
   gridTimer = 0,
-  gridCheckTimer = 0;
+  gridCheckTimer = 0,
+  gridRetry = 0;
 
 function gridLoad() {
   const empty = {
@@ -271,24 +272,73 @@ async function gridApi(path, init = {}, base = gridBase()) {
     );
   return body;
 }
+// A page from the web needs the browser's permission to reach this PC or its
+// network (Chrome asks once). Returns "prompt", "denied", "granted" or "".
+async function gridAccess(base) {
+  let url;
+  try {
+    url = new URL(base);
+  } catch {
+    return "";
+  }
+  const h = url.hostname,
+    loopback = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(h),
+    lan = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+  if (
+    !(loopback || lan) ||
+    location.protocol === "file:" ||
+    url.origin === location.origin ||
+    !navigator.permissions
+  )
+    return "";
+  for (const name of [
+    loopback ? "loopback-network" : "local-network",
+    "local-network-access",
+  ])
+    try {
+      return (await navigator.permissions.query({ name })).state;
+    } catch {}
+  return "";
+}
 function gridCheck(force = false) {
   if (gridChecking) return gridChecking;
   if (
     !force &&
     gridInfo &&
     gridInfo.base === gridBase() &&
-    Date.now() - gridChecked < 30000
+    Date.now() - gridChecked < (gridInfo.offline ? 4000 : 30000)
   )
     return Promise.resolve(gridInfo);
   const base = gridBase();
   gridChecking = gridApi("/info", {}, base)
     .then((info) => ({ ...info, base }))
-    .catch((e) => ({ offline: true, error: e.message, base }))
+    .catch(async (e) => ({
+      offline: true,
+      error: e.message,
+      base,
+      access: e.offline ? await gridAccess(base) : "",
+    }))
     .then((info) => {
+      const was = gridInfo,
+        same =
+          was?.offline &&
+          info.offline &&
+          was.base === info.base &&
+          was.error === info.error &&
+          was.access === info.access;
       gridInfo = info;
       gridChecked = Date.now();
       gridChecking = null;
-      if (section === "Island grid") renderGrid();
+      if (section === "Island grid" && !same) renderGrid();
+      clearTimeout(gridRetry);
+      // While it's offline, keep looking so the page connects by itself once
+      // the solver starts (server/start-solver.cmd or Docker).
+      if (info.offline)
+        gridRetry = setTimeout(function retry() {
+          if (section !== "Island grid") return; // opening it checks again
+          if (document.hidden) gridRetry = setTimeout(retry, 5000);
+          else gridCheck(true);
+        }, 5000);
       return info;
     });
   return gridChecking;
@@ -956,8 +1006,10 @@ function gridPanel() {
  <div class="grid-scene"><div class="grid-scene-head"><h2>${esc(name)}</h2><div class="grid-chips">${chips.map((c) => `<span>${c}</span>`).join("")}</div></div>
  <div class="grid-canvas">${scene.svg}</div></div>${gridLegend(r, s)}
  <p class="grid-hint">${r ? "Click a piece to lock it where it is for the next run; click it again to unlock. " : ""}Hover a tile to see its cell name.</p></div>`;
-  } else if (gridInfo?.offline)
-    html += `<div class="grid-empty"><b>The solver isn't reachable</b><p>${esc(gridInfo.error)}.</p><p>Start it with <code>docker compose up -d --build</code> in the website folder, then reload this page. Change the address under <i>Solver server</i> if it runs somewhere else.</p></div>`;
+  } else if (gridInfo?.access === "denied")
+    html += `<div class="grid-empty"><b>Your browser is blocking this page from reaching the solver</b><p>A page from the web needs your permission to connect to this PC. Click the site settings icon at the left of the address bar, allow this site to reach your local network or the apps on this device, and the page connects by itself.</p></div>`;
+  else if (gridInfo?.offline)
+    html += `<div class="grid-empty"><b>The solver isn't reachable</b><p>${esc(gridInfo.error)}.</p><p>To run it on this PC, double-click <code>server\\start-solver.cmd</code> in the website folder and leave its window open. This page connects by itself once it's up. Change the address under <i>Solver server</i> if it runs somewhere else.</p>${gridInfo.access === "prompt" ? "<p>If the browser asks whether this site may connect to devices on your network or apps on this device, choose <b>Allow</b>: that's how it reaches the solver.</p>" : ""}</div>`;
   else
     html += `<div class="grid-empty"><span class="spinner" aria-hidden="true"></span> Connecting to the solver…</div>`;
   if (busy || !r) html += gridLog(live?.log, busy);
@@ -979,6 +1031,8 @@ function gridUpdatePanel() {
 }
 function gridStatus() {
   if (!gridInfo) return ["checking", "Checking the solver…"];
+  if (gridInfo.access === "denied")
+    return ["offline", "Blocked by the browser"];
   if (gridInfo.offline) return ["offline", "Solver offline"];
   return [
     "online",
@@ -1060,7 +1114,7 @@ function gridForm(s) {
  <button data-grid="reset">Reset ${esc(gridStore.island)} to its preset</button></details>
  <details class="grid-card"${gridInfo?.offline ? " open" : ""}><summary>Solver server</summary>
  <label class="grid-field">Address <input data-grid-server value="${esc(gridStore.server)}" placeholder="${esc(gridBase().replace(/\/api\/grid$/, ""))}" spellcheck="false"></label>
- <p>The solver runs in Docker next to this site: <code>docker compose up -d --build</code> in the website folder. Its site at <code>http://localhost:8080/msm/</code> uses it directly; this page can use it at <code>http://localhost:8080</code>.</p>
+ <p>Run the solver on this PC by double-clicking <code>server\\start-solver.cmd</code> in the website folder (no Docker needed), or with <code>docker compose up -d --build</code>. Either way this page finds it at <code>http://localhost:8080</code>.</p>
  <button data-grid="check">Check again</button></details>`;
 }
 function renderGrid() {
