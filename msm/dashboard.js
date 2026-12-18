@@ -1,0 +1,197 @@
+const strokes = {
+  Overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  "Get now": "M13 2 4 14h7l-1 8 10-13h-8z",
+  Completionist: "M4 6 12 2l8 4v12l-8 4-8-4zM4 6l8 4 8-4M12 10v12",
+  Boosts: "M4 14 12 6l8 8M4 21l8-8 8 8",
+  Costumes: "M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0z",
+  Availability: "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 15h3",
+  "Inventory planner": "M8 5H5v16h14V5h-3M9 3h6v4H9zM9 14l2 2 4-5",
+  "Zap targets":
+    "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 12l9-9",
+  "Zap eggs": "M20 14a8 8 0 0 1-16 0C4 9 9 2 12 2s8 7 8 12zM8 14l2-2 3 3 3-3",
+  "Zap requirements": "M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11",
+  Wubbox: "M5 6h14l2 3v10l-3 2H6l-3-2V9zM12 6V2M8 11v2m8-2v2M9 17h6",
+  "Wubbox sizes": "M3 15 15 3l6 6L9 21zM7 11l3 3m1-7 3 3",
+  Reference: "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
+  "Level & likes": "M12 21 4 13C-3 5 7 1 12 7c5-6 15-2 8 6z",
+  Owned:
+    "M5 9 3 3l6 3a11 11 0 0 1 6 0l6-3-2 6a8 8 0 1 1-14 0M9 12h.1M15 12h.1M10 16q2 2 4 0",
+  save: "M4 3h13l4 4v14H3V3zM8 3v6h8V3M8 21v-7h8v7",
+  down: "m6 9 6 6 6-6",
+  arrow: "M4 12h16m-7-7 7 7-7 7",
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+};
+function glyph(key) {
+  return (
+    '<svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+    (strokes[key] || strokes.Reference) +
+    '"/></svg>'
+  );
+}
+function toggleMenu(open) {
+  document.body.classList.toggle("menu-open", open);
+  $("shade").hidden = !open;
+  $("menu").setAttribute("aria-expanded", String(open));
+  if (open) document.querySelector("nav [aria-pressed=true]")?.focus();
+}
+function initShell() {
+  const nav = document.querySelector("nav");
+  matchMedia("(min-width:1051px)").addEventListener("change", () =>
+    toggleMenu(false),
+  );
+  const links = (names) =>
+    names
+      .map((n) => `<button data-go="${n}">${glyph(n)}${esc(n)}</button>`)
+      .join("");
+  nav.innerHTML = `<h3>Collection</h3>${links(sections.slice(0, 6))}
+ <h3>Zapping</h3>${links(sections.slice(6, 10))}
+ <h3>Wubbox</h3>${links(sections.slice(10, 12))}
+ <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(12))}</details>`;
+  $("menu").onclick = () => toggleMenu(true);
+  $("shade").onclick = () => toggleMenu(false);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (document.body.classList.contains("menu-open")) {
+        toggleMenu(false);
+        $("menu").focus();
+      }
+      $("saves").open = false;
+    }
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#saves summary")) $("saves").open = false;
+  });
+  $("saves").querySelector("summary").innerHTML =
+    glyph("save") + "Manage save" + glyph("down");
+  document
+    .querySelector(".finder")
+    .insertAdjacentHTML("afterbegin", glyph("search"));
+  $("findIsland").oninput = $("sort").onchange = renderIslands;
+  for (const b of $("layouts").children) {
+    b.innerHTML = glyph(
+      b.dataset.layout === "cards" ? "Overview" : "Zap requirements",
+    );
+    b.onclick = () => {
+      islandLayout = b.dataset.layout;
+      renderIslands();
+    };
+  }
+}
+let islandLayout = "cards";
+const islandColors = [
+  "#74da85",
+  "#76d7ff",
+  "#f5b0e3",
+  "#4eacff",
+  "#ff8b62",
+  "#caa468",
+  "#62d8db",
+  "#e3aa80",
+  "#f9d369",
+  "#ad8afa",
+];
+function renderIslands() {
+  const query = $("findIsland").value.toLowerCase().trim();
+  const by = $("sort").value;
+  const items = catalog.Islands.map(([i, order, name], j) => ({
+    i,
+    order,
+    name,
+    color: islandColors[j % 10],
+    ...model.stats[i],
+  })).filter((s) => s.name.toLowerCase().includes(query));
+  items.sort(
+    (a, b) =>
+      ({
+        progress: b.progress - a.progress,
+        remaining: a.progress - b.progress,
+        now: b.now - a.now,
+        name: a.name.localeCompare(b.name),
+      })[by] || a.order - b.order,
+  );
+  $("islandCount").textContent = items.length;
+  for (const b of $("layouts").children)
+    b.setAttribute("aria-pressed", b.dataset.layout === islandLayout);
+  const view = $("islandsView");
+  view.className = islandLayout;
+  view.innerHTML =
+    items
+      .map(
+        ({
+          i,
+          name,
+          color,
+          progress,
+          owned,
+          count,
+          now,
+          checked,
+          checks,
+          styled,
+          styles,
+        }) => `
+ <article style="--tone:${color}">
+ <button class="island-main" data-go="Completionist" data-island="${i}" aria-label="Open ${esc(name)} collection">
+  <span class="scenery"><img src="art/${i}.webp" loading="lazy" alt=""></span>
+  <span class="island-data">
+   <strong>${esc(name)}</strong>
+   <span class="percent">${pct(progress)}</span>
+   <progress value="${progress}" max="1" aria-label="Island progress"></progress>
+   <span class="count">${owned} / ${count} owned</span>
+  </span>
+ </button>
+ ${islandLayout === "list" ? `<span>Level & likes <b>${ratio(checked, checks)}</b></span><span>Costumes <b>${ratio(styled, styles)}</b></span>` : ""}
+ <button class="island-now" data-go="Get now" data-island="${i}" aria-label="${now} obtainable on ${esc(name)}">${glyph("Get now")}${now} now</button>
+ </article>`,
+      )
+      .join("") || "<p>No matching islands.</p>";
+}
+function renderShell() {
+  const overview = section === "Overview",
+    planning = section === "Inventory planner";
+  $("title").textContent = section;
+  document.title = section + " · MSM Tracker";
+  for (const b of document.querySelectorAll("nav button"))
+    b.setAttribute("aria-pressed", b.dataset.go === section);
+  if (sections.indexOf(section) >= 12)
+    document.querySelector("nav details").open = true;
+  for (const id of ["filters", "info", "table", "pages"])
+    $(id).hidden = overview || planning;
+  $("dashboard").hidden = !overview;
+  $("planner").hidden = !planning;
+  if (planning) renderPlanner();
+  if (!overview) return planning;
+  const [n, total] = model.totals.Owned;
+  $("owned").textContent =
+    n.toLocaleString("en-US") +
+    " of " +
+    total.toLocaleString("en-US") +
+    " monster slots filled across " +
+    catalog.Islands.length +
+    " islands";
+  $("obtain").innerHTML =
+    glyph("Get now") +
+    "Get now <b>" +
+    model.now.length +
+    "</b>" +
+    glyph("arrow");
+  const destinations = [
+    "Completionist",
+    "Completionist",
+    "Costumes",
+    "Inventory planner",
+    "Wubbox",
+  ];
+  $("totals").innerHTML = Object.entries(model.totals)
+    .map(
+      ([name, [done, max]], j) => `
+ <button data-go="${destinations[j]}">
+ <span>${glyph(name === "Zapping" ? "Get now" : name)}${name}</span>
+ <strong>${done.toLocaleString("en-US")} <small>/ ${max.toLocaleString("en-US")}</small></strong>
+ <b>${pct(done / max || 0)}</b>
+ <progress value="${done}" max="${max || 1}" aria-label="${name}"></progress></button>`,
+    )
+    .join("");
+  renderIslands();
+  return true;
+}
