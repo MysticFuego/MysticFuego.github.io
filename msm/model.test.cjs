@@ -1,12 +1,12 @@
-﻿// Run with node msm/model.test.cjs. All progress here is synthetic.
+// Run with node msm/model.test.cjs. All progress here is synthetic.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
-const { catalog, calculate } = vm.runInNewContext(
+const { catalog, calculate, availableGroups } = vm.runInNewContext(
   ["catalog", "model"]
     .map((f) => fs.readFileSync(path.join(__dirname, f + ".js"), "utf8"))
-    .join("\n") + "\n;({catalog,calculate})",
+    .join("\n") + "\n;({catalog,calculate,availableGroups})",
 );
 const compute = (p) => calculate(p, catalog.events);
 const empty = compute({});
@@ -57,4 +57,43 @@ const full = compute(
 assert.equal(full.totals.Wubbox[0], full.totals.Wubbox[1]);
 for (const item of empty.now)
   assert.ok(item.missing.every((r) => !r.owned && r.way !== "Unavailable"));
+// Transfers require the same variant on a valid source. A destination may
+// support both breeding and transfer, and disappears once collected.
+assert.equal(empty.slots["11.6"].now, false);
+assert.equal(empty.slots["11.8"].sources.length, 0);
+const plant = compute({ "owned.11.1": true, "boost.2.0": true });
+const furcorn = plant.now.find((a) => a.m === 11).missing;
+assert.equal(plant.slots["11.6"].now, true);
+assert.equal(plant.slots["11.8"].breed, true);
+assert.equal(plant.slots["11.8"].sources[0], 1);
+assert.equal(availableGroups(furcorn, 2)[0].time, "6h");
+assert.equal(availableGroups(furcorn, 5)[0].time, "8h");
+assert.equal(availableGroups(furcorn, 1).length, 0);
+assert.equal(availableGroups(furcorn, 6, "Breeding").length, 0);
+assert.equal(availableGroups(furcorn, 6, "Transfer").length, 1);
+assert.equal(compute({ "owned.11.23": true }).slots["11.6"].now, false);
+assert.equal(
+  compute({ "owned.11.1": true, "owned.11.6": true }).slots["11.6"].sources
+    .length,
+  0,
+);
+assert.equal(compute({ "owned.280.25": true }).slots["280.6"].now, true);
+assert.equal(compute({ "owned.396.28": true }).slots["396.34"].sources[0], 28);
+const shop = calculate({}, [
+  [364, "StarShop", true],
+  [321, "Market", true],
+]);
+assert.equal(availableGroups([shop.slots["364.19"]])[0].shop, true);
+assert.equal(availableGroups([shop.slots["321.19"]])[0].market, true);
+assert.equal(availableGroups([shop.slots["16.2"]])[0].breed, true);
+assert.equal(availableGroups([shop.slots["16.2"]])[0].market, true);
+for (const { missing } of plant.now) {
+  for (const group of availableGroups(missing)) {
+    for (const r of group.slots) {
+      assert.equal(group.time, r.time);
+      assert.ok(!r.owned);
+      assert.ok(r.sources.every((i) => plant.slots[r.m + "." + i].owned));
+    }
+  }
+}
 console.log("MSM model checks passed");
