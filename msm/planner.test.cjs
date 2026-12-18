@@ -16,7 +16,7 @@ const {
   rule,
   validatePlan,
 } = vm.runInNewContext(
-  ["catalog", "model", "deadlines", "planner"]
+  ["catalog", "breeding", "model", "deadlines", "planner"]
     .map((n) => fs.readFileSync(path.join(__dirname, n + ".js"), "utf8"))
     .join("\n") +
     "\n;({catalog,calculate,makeSchedule,planOptions,zapDays,breedingIslands,ascensionEnd,DAY,MIN,rule,validatePlan})",
@@ -38,7 +38,7 @@ const free = {};
 for (const r of all.runs) {
   assert.ok(r.start >= (free[r.lane] || now));
   assert.ok(r.zap >= r.ready && r.ready > r.start);
-  assert.ok(x.slots[r.m + "." + r.i].breed);
+  assert.ok(x.slots[r.m + "." + r.i].eggs);
   free[r.lane] = r.zap + o.gap * MIN;
 }
 for (const a of all.results) {

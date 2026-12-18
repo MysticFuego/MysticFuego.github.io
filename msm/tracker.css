@@ -1251,6 +1251,72 @@ nav [data-go="Available monsters"] {
 .available tr:nth-child(even):not(:hover) {
   background: transparent;
 }
+.available .combo-toggle {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 2px;
+  margin: 0;
+  line-height: 0;
+}
+.available .combo-toggle:hover,
+.available .combo-toggle[aria-expanded="true"] {
+  background: #474267;
+  border-color: var(--lilac);
+}
+.combo-pop {
+  position: fixed;
+  z-index: 50;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: min(340px, 70vh);
+  overflow: auto;
+  text-align: left;
+  white-space: normal;
+  background: #1b1a2e;
+  border: 1px solid var(--lilac);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: 0 14px 32px #0009;
+}
+.combo-pop strong {
+  font-size: 13px;
+  color: #d8c7ff;
+}
+.combo-pop ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.combo-pop li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 13px;
+}
+.combo-parent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.combo-parent .portrait {
+  zoom: 0.65;
+}
+.combo-plus {
+  color: #9d97c4;
+}
+.combo-islands {
+  display: inline-flex;
+  gap: 2px;
+}
+.combo-islands img {
+  width: 30px;
+  height: 24px;
+  object-fit: contain;
+}
 #table.available .monster-group:hover .monster-cell {
   background: #282642;
 }
