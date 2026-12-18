@@ -276,9 +276,11 @@ document.addEventListener("change", (e) => {
   update({ ...state, progress });
 });
 document.addEventListener("click", async (e) => {
+  if (!e.target.closest(".combo-pop, [data-combos]")) closeCombos();
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
+  if ("combos" in d) return openCombos(b);
   if (d.go) navigate(d.go, d.island, d.mid);
   if (d.page) {
     page += Number(d.page);
@@ -319,6 +321,67 @@ function methodIcon(value) {
   const answer = value ? "Yes" : "No";
   return `<img class="method-icon" src="art/${value ? "check" : "cross"}.webp" width="24" height="24" alt="${answer}" title="${answer}">`;
 }
+// Parent pairs from the wiki that breed a missing monster on these islands. Island icons
+// mark a pair that works on only some of the row's islands.
+function comboParent(m) {
+  const [, , , icon, name, , variant] = monsters[m];
+  const tag =
+    variant === "Common"
+      ? ""
+      : ` <small class="${esc(variant)}">${esc(variant)}</small>`;
+  return `<span class="combo-parent">${image(icon)}${esc(name)}${tag}</span>`;
+}
+function comboCell(slots) {
+  const pairs = new Map();
+  for (const r of slots)
+    for (const [a, b] of combosFor(r.key)) {
+      if (a === r.m || b === r.m) continue;
+      if (!pairs.has(a + "." + b))
+        pairs.set(a + "." + b, { a, b, islands: [] });
+      pairs.get(a + "." + b).islands.push(r.i);
+    }
+  const items = [...pairs.values()]
+    .map(({ a, b, islands }) => {
+      const where =
+        islands.length < slots.length
+          ? `<span class="combo-islands">${islands.map((i) => `<img src="art/${i}.webp" alt="${esc(island(i))}" title="${esc(island(i))}">`).join("")}</span>`
+          : "";
+      return `<li>${comboParent(a)}<span class="combo-plus">+</span>${comboParent(b)}${where}</li>`;
+    })
+    .join("");
+  return `<button class="combo-toggle" data-combos aria-expanded="false" title="Show breeding combos">${methodIcon(true)}</button><div class="combo-pop" hidden><strong>Breeding combos</strong><ul>${items}</ul></div>`;
+}
+function closeCombos() {
+  for (const pop of document.querySelectorAll(".combo-pop:not([hidden])")) {
+    pop.hidden = true;
+    pop.previousElementSibling.setAttribute("aria-expanded", "false");
+  }
+}
+// Fixed to the viewport so the scrolling table never clips it; opens upward near the bottom.
+function openCombos(b) {
+  const pop = b.nextElementSibling,
+    wasOpen = !pop.hidden;
+  closeCombos();
+  if (wasOpen) return;
+  pop.hidden = false;
+  b.setAttribute("aria-expanded", "true");
+  const r = b.getBoundingClientRect(),
+    w = pop.offsetWidth,
+    h = pop.offsetHeight;
+  pop.style.left =
+    Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
+  pop.style.top =
+    (r.bottom + h + 8 > innerHeight
+      ? Math.max(8, r.top - h - 4)
+      : r.bottom + 4) + "px";
+}
+document.addEventListener("scroll", closeCombos, true);
+addEventListener("resize", closeCombos);
+document.addEventListener(
+  "keydown",
+  (e) => e.key === "Escape" && closeCombos(),
+);
+
 function availableRows(m, groups) {
   return groups
     .map(({ time, market, shop, breed, slots }, index) => {
@@ -329,7 +392,7 @@ function availableRows(m, groups) {
       <td><div class="slot-icons">${slots.map((r) => islandShortcut(r)).join("")}</div></td>
       <td class="method-cell">${methodIcon(market)}</td>
       <td class="method-cell">${methodIcon(shop)}</td>
-      <td class="method-cell">${methodIcon(breed)}</td>
+      <td class="method-cell">${breed ? comboCell(slots) : methodIcon(false)}</td>
       <td><div class="slot-icons">${transfers.map((r) => islandShortcut(r, true)).join("") || methodIcon(false)}</div></td>
     </tr>`;
     })

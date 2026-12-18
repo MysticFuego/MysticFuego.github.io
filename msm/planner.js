@@ -91,7 +91,7 @@ function eggRoutes(egg, x, o) {
   return mids
     .flatMap((m) =>
       (x.groups[m] || [])
-        .filter((r) => r.breed && o.lanes[r.i] && !noZap(r.i))
+        .filter((r) => r.eggs && o.lanes[r.i] && !noZap(r.i))
         .map((r) => {
           let seconds = 0;
           for (const [, n, u] of r.time.matchAll(/(\d+)([dhms])/g))

@@ -16,7 +16,9 @@ function sourceAllowed(dest, src, m) {
   if (src === dest) return false;
   const [, , , , name, cls, variant] = monsters[m];
   if (dest === 6 && name === "Jam Boree") return src === 25;
-  if ([8, 40, 6, 9].includes(dest)) return natural.includes(src);
+  // Tribal Island (9) is not a teleport destination: you join a tribe and pick one
+  // Natural monster to represent you, so it never shows as a transfer.
+  if ([8, 40, 6].includes(dest)) return natural.includes(src);
   if (dest === 25)
     return (
       cls === "Seasonal" &&
@@ -33,11 +35,25 @@ function sourceAllowed(dest, src, m) {
     return cls === "Mythical" && [...natural, 17, 18].includes(src);
   if (dest === 24 || dest === 29)
     return cls === "Magical" && magical.includes(src);
+  // Single-element Paironormals are transposed from their Magical island (Major form
+  // from the original, Minor form from its Mirror); each form is its own catalogue ID.
+  if (dest === 36 || dest === 37)
+    return cls === "Paironormal" && magical.includes(src);
   return (
     dest === 22 &&
     [...natural, ...magical, 7, 8, 17, 18, 25, 34, 35, 38, 39, 40].includes(src)
   );
 }
+
+// Breeding combos from the wiki (breeding.js, refreshed by update_breeding.py): for each
+// monster and island, the parent pairs that can produce it there. A combo that needs the
+// result itself as a parent only breeds more of a monster you already own on that island
+// (Natural singles, or anything teleported in). It supplies eggs but can't collect a missing one.
+const combos = {};
+for (const [r, a, b, ...ids] of breeding)
+  for (const i of ids) (combos[r + "." + i] ??= []).push([a, b]);
+const combosFor = (key) => combos[key] || [];
+const breedsNew = (key, m) => combosFor(key).some((pair) => !pair.includes(m));
 
 // Keep each boost-adjusted time aligned with exactly the islands and methods it covers.
 function availableGroups(missing, iid, method) {
@@ -53,7 +69,8 @@ function availableGroups(missing, iid, method) {
     ];
     if (r.direct && !market && !r.shop && !r.breed) methods.push(r.direct);
     if (method && !methods.includes(method)) continue;
-    const key = [r.time, market, r.shop, r.breed].join("|");
+    const transfer = r.sources.length > 0;
+    const key = [r.time, market, r.shop, r.breed, transfer].join("|");
     if (!groups.has(key))
       groups.set(key, {
         time: r.time,
@@ -120,7 +137,9 @@ function calculate(p, events) {
       owned = !!p["owned." + key],
       s = stats[i];
     const offer = (type) => offers.has(m + "." + type);
-    const breed = method === "Breed" && (!limited || offer("Breeding"));
+    const open = method === "Breed" && (!limited || offer("Breeding"));
+    const breed = open && breedsNew(key, m),
+      eggs = open && combosFor(key).length > 0;
     const shop =
       ["Breed", "StarShop"].includes(method) &&
       ((method === "StarShop" && !limited) || offer("StarShop"));
@@ -153,6 +172,7 @@ function calculate(p, events) {
       level,
       likes,
       breed,
+      eggs,
       shop,
       direct,
       time,
@@ -226,7 +246,7 @@ function calculate(p, events) {
       items: [],
       done: p["done." + key] || 0,
       sources: (groups[m] || [])
-        .filter((r) => r.breed && !noZap(r.i))
+        .filter((r) => r.eggs && !noZap(r.i))
         .map((r) => island(r.i)),
     };
   const requirements = [...catalog.requirements]
