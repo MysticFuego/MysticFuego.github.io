@@ -401,7 +401,7 @@ footer,
   text-shadow: 0 3px 5px #25164140;
 }
 .hero p {
-  margin: 6px 0 22px;
+  margin: 6px 0 0;
   color: #e4dbfa;
   font-size: 16px;
 }
@@ -778,7 +778,32 @@ progress::-moz-progress-bar {
 .island-summary p {
   color: var(--sub);
   font-size: 15px;
-  margin-bottom: 6px;
+}
+/* The one completion bar, above stat cards that show only their numbers. */
+.overall {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 430px);
+  margin: 14px 0 22px;
+}
+.overall progress {
+  flex: 1;
+  height: 10px;
+}
+.overall span {
+  white-space: nowrap;
+  color: #e4dbfa;
+  font-size: 15px;
+  font-weight: 700;
+}
+.overall b {
+  color: white;
+  font-size: 17px;
+  font-weight: 950;
+}
+.island-summary .overall {
+  margin: 2px 0 8px;
 }
 .back,
 .back:enabled:hover {

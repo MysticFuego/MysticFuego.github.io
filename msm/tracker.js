@@ -552,7 +552,6 @@ function render() {
             "Likes",
             "Boxed",
             "Costumes",
-            "Progress",
           ];
       // How to get each monster is on the island's "obtainable now" list, so
       // this table only tracks completion.
@@ -592,7 +591,6 @@ function render() {
                   r.styles
                     ? go("Costumes", ratio(r.styled, r.styles), i, m)
                     : "—",
-                  pct(r.progress),
                 ]),
           ],
         );
