@@ -2,7 +2,6 @@ const strokes = {
   Overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   "Available monsters": "M13 2 4 14h7l-1 8 10-13h-8z",
   Costumes: "M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0z",
-  Availability: "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 15h3",
   "Inventory planner": "M8 5H5v16h14V5h-3M9 3h6v4H9zM9 14l2 2 4-5",
   "Zap targets":
     "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 12l9-9",
@@ -17,6 +16,7 @@ const strokes = {
   save: "M4 3h13l4 4v14H3V3zM8 3v6h8V3M8 21v-7h8v7",
   down: "m6 9 6 6 6-6",
   arrow: "M4 12h16m-7-7 7 7-7 7",
+  back: "M20 12H4m7-7-7 7 7 7",
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
 };
 function glyph(key) {
@@ -41,11 +41,11 @@ function initShell() {
     names
       .map((n) => `<button data-go="${n}">${glyph(n)}${esc(n)}</button>`)
       .join("");
-  nav.innerHTML = `<h3>Collection</h3>${links(sections.slice(0, 4))}
- <h3>Zapping</h3>${links(sections.slice(4, 8))}
- <h3>Wubbox</h3>${links(sections.slice(8, 10))}
- <h3>Layout</h3>${links(sections.slice(10, 11))}
- <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(11))}</details>`;
+  nav.innerHTML = `<h3>Collection</h3>${links(sections.slice(0, 3))}
+ <h3>Zapping</h3>${links(sections.slice(3, 7))}
+ <h3>Wubbox</h3>${links(sections.slice(7, 9))}
+ <h3>Layout</h3>${links(sections.slice(9, 10))}
+ <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(10))}</details>`;
   $("menu").onclick = () => toggleMenu(true);
   $("shade").onclick = () => toggleMenu(false);
   document.addEventListener("keydown", (e) => {
@@ -151,23 +151,29 @@ function pageIsland() {
   if (section !== "Completionist") return undefined;
   return catalog.Islands.find((a) => a[2] === $("island").value)?.[0];
 }
-// Collection stats as the game counts them: Seasonal, Dipster and Celestial
-// monsters have their own groups, everything else counts by rarity.
-const slotGroup = (r) =>
-  ({ Seasonal: "Seasonal", Dipster: "Dipsters", Celestial: "Celestials" })[
-    monsters[r.m][5]
-  ] || monsters[r.m][6];
+// Every monster counts as Common, Rare or Epic. Seasonal monsters keep their own
+// rarity; Elemental Dipsters and Adult Celestials count as Rare, Royal Dipsters as
+// Epic, and Tonal and Astral Dipsters and Young Celestials as Common.
+const rarities = {
+  Rare: "Rare",
+  Epic: "Epic",
+  Elemental: "Rare",
+  Adult: "Rare",
+  Royal: "Epic",
+};
+const rarity = (m) => rarities[monsters[m][6]] || "Common";
+const slotGroup = (r) => rarity(r.m);
 const inGroup = (r, g) =>
   g === "Likes" ? r.likes : g === "Max level" ? r.level : slotGroup(r) === g;
-// The stat card picked on an island's page: its rows are the only ones listed.
+// The stat picked on an island's or monster's page: its rows are the only ones
+// listed. "Obtainable" lists what can be got there now instead.
 let islandGroup = "";
+// The monster whose page is open, or whose costumes alone are listed.
+let pageMonster = 0;
 const groupTones = {
   Common: "#d4d3e8",
   Rare: "#77dafe",
   Epic: "#e7a3ff",
-  Seasonal: "#ffca67",
-  Dipsters: "#87e3ad",
-  Celestials: "#ffd682",
   Costumes: "#6bd6f7",
   Likes: "#ff88ae",
   "Max level": "#caf584",
@@ -213,40 +219,67 @@ function statRow({ name, done, total, tone }, action = "") {
  <progress value="${done}" max="${total || 1}" aria-label="${esc(name)}"></progress>
  <strong>${n(done)} <small>/ ${n(total)}</small></strong><b>${pct(done / total || 0)}</b></${tag}>`;
 }
-// Completion for one island or, with no island, all of them together.
-function overallRow(i) {
+// Completion over island stats or slots: monsters owned, levels and likes
+// ticked, and costumes collected, out of everything there is to do.
+function completion(list) {
   let done = 0,
     total = 0;
-  for (const s of i == null ? Object.values(model.stats) : [model.stats[i]]) {
+  for (const s of list) {
     done += s.owned + s.checked + s.styled;
-    total += s.count + s.checks + s.styles;
+    total += (s.count ?? 1) + s.checks + s.styles;
   }
-  const share = done / total || 0;
-  return `<div class="overall"><span>Overall completion</span><b>${pct(share)}</b><progress value="${share}" max="1" aria-label="Overall completion"></progress></div>`;
+  return done / total || 0;
 }
-// The overall bar on top, then every stat's bar one below the other: monster
-// groups first, then the rest.
-const statGroups = [
-  "Common",
-  "Rare",
-  "Epic",
-  "Seasonal",
-  "Dipsters",
-  "Celestials",
-];
-function statPanel(i, stats, row = statRow) {
+// The overall bar on top, then every stat's bar one below the other: owned
+// monsters first, then the rest.
+const statGroups = ["Common", "Rare", "Epic"];
+function statPanel(share, stats, row = statRow) {
   return (
-    overallRow(i) +
+    `<div class="overall"><span>Overall completion</span><b>${pct(share)}</b><progress value="${share}" max="1" aria-label="Overall completion"></progress></div>` +
     [true, false]
       .map(
         (first) =>
           `<div class="stat-group">${stats
-            .filter((g) => statGroups.includes(g.name) === first)
+            .filter(
+              (g) => [...statGroups, "Islands"].includes(g.name) === first,
+            )
             .map((g) => row(g))
             .join("")}</div>`,
       )
       .join("")
   );
+}
+// One monster on every island it lives on.
+function monsterStats(m) {
+  const p = state.progress,
+    rows = model.groups[m] || [];
+  const stat = (name, list, tone = groupTones[name]) => ({
+    name,
+    done: list.filter(Boolean).length,
+    total: list.length,
+    tone,
+  });
+  return [
+    stat(
+      "Islands",
+      rows.map((r) => r.owned),
+      groupTones[rarity(m)],
+    ),
+    stat(
+      "Costumes",
+      catalog.CostumeGrid.filter((c) => c[0] === m).flatMap(([, name, , ids]) =>
+        ids.map((i) => p["CostumeGrid." + m + "." + name + "." + i]),
+      ),
+    ),
+    stat(
+      "Likes",
+      rows.filter((r) => r.likes).map((r) => p["likes." + r.key]),
+    ),
+    stat(
+      "Max level",
+      rows.filter((r) => r.level).map((r) => p["level." + r.key]),
+    ),
+  ].filter((g) => g.total);
 }
 const boostNames = ["Enhanced structure", "Island skin", "Titansoul boost"];
 function renderIslandPage(i) {
@@ -266,13 +299,13 @@ function renderIslandPage(i) {
  <div class="island-hero" style="--tone:${islandColors[j % 10]}">
   <span class="scenery"><img src="art/${i}.webp" alt=""></span>
   <div class="island-summary">
-   <button class="back" data-go="Completionist">← All islands</button>
+   <button class="back" data-go="Completionist">${glyph("back")}All islands</button>
    <h2>${esc(name)}</h2>
    <p>${s.owned} of ${s.count} monsters owned</p>
    <button class="island-go" data-group="Obtainable" aria-pressed="${islandGroup === "Obtainable"}" title="List what you can get here now" ${s.now ? "" : "disabled"}>${glyph("Available monsters")}${s.now} obtainable now</button>
   </div>
  </div>
- <div class="stats" style="--tone:${islandColors[j % 10]}">${statPanel(i, islandStats(i), stat)}</div>
+ <div class="stats" style="--tone:${islandColors[j % 10]}">${statPanel(s.progress, islandStats(i), stat)}</div>
  ${
    boosts.some(Boolean)
      ? `<div class="island-boosts"><strong>Boosts</strong>${boosts
@@ -287,6 +320,35 @@ function renderIslandPage(i) {
      : ""
  }`;
 }
+// A monster's page: its stats summed over every island it lives on, above a
+// list of those islands.
+function renderMonsterPage(m) {
+  const [, , , icon, name, cls, variant] = monsters[m];
+  const rows = model.groups[m] || [],
+    owned = rows.filter((r) => r.owned).length,
+    now = rows.filter((r) => r.now).length,
+    tone = groupTones[rarity(m)];
+  const stat = (g) =>
+    g.name === "Islands"
+      ? statRow(g)
+      : statRow(
+          g,
+          g.name === "Costumes"
+            ? `data-go="Costumes" data-mid="${m}" title="Open ${esc(name)} costumes"`
+            : `data-group="${esc(g.name)}" aria-pressed="${islandGroup === g.name}" title="List only islands with ${esc(g.name.toLowerCase())}"`,
+        );
+  $("islandPage").innerHTML = `
+ <div class="island-hero monster-hero" style="--tone:${tone}">
+  <span class="scenery">${image(icon)}</span>
+  <div class="island-summary">
+   <button class="back" data-back>${glyph("back")}Back</button>
+   <h2>${esc(name)}</h2>
+   <p><span class="variant ${esc(variant)}">${esc(variant)}</span>${cls === "None" ? "" : " · " + esc(cls)} · owned on ${owned} of ${rows.length} island${rows.length === 1 ? "" : "s"}</p>
+   <button class="island-go" data-group="Obtainable" aria-pressed="${islandGroup === "Obtainable"}" title="List the islands where you can get it now" ${now ? "" : "disabled"}>${glyph("Available monsters")}${now ? `Get it now on ${now} island${now === 1 ? "" : "s"}` : "Not obtainable now"}</button>
+  </div>
+ </div>
+ <div class="stats" style="--tone:${tone}">${statPanel(completion(rows), monsterStats(m), stat)}</div>`;
+}
 function renderShell() {
   const overview = section === "Overview",
     planning = section === "Inventory planner",
@@ -294,24 +356,36 @@ function renderShell() {
     onIsland = pageIsland(),
     // Island pages belong to the Overview, where their cards are.
     islandPages = section === "Completionist",
-    title = islandPages ? "My islands" : section;
+    monsterPage = section === "Monster" && pageMonster,
+    title = islandPages
+      ? "My islands"
+      : section === "Monster"
+        ? "My monsters"
+        : section;
   $("title").textContent = title;
   document.title =
-    (onIsland ? island(onIsland) + " · " : "") + title + " · MSM Tracker";
+    (onIsland
+      ? island(onIsland) + " · "
+      : monsterPage
+        ? monsters[pageMonster][4] + " · "
+        : "") +
+    title +
+    " · MSM Tracker";
   for (const b of document.querySelectorAll("nav button"))
     b.setAttribute(
       "aria-pressed",
       b.dataset.go === (islandPages ? "Overview" : section),
     );
-  if (sections.indexOf(section) >= 11)
+  if (sections.indexOf(section) >= 10)
     document.querySelector("nav details").open = true;
   for (const id of ["filters", "info", "table", "pages"])
     $(id).hidden = overview || planning || gridding;
   $("dashboard").hidden = !overview;
-  $("islandPage").hidden = !onIsland;
+  $("islandPage").hidden = !onIsland && !monsterPage;
   $("planner").hidden = !planning;
   $("grid").hidden = !gridding;
   if (onIsland) renderIslandPage(onIsland);
+  if (monsterPage) renderMonsterPage(pageMonster);
   if (planning) renderPlanner();
   if (gridding) renderGrid();
   if (!overview) return planning || gridding;
@@ -330,7 +404,7 @@ function renderShell() {
     "</b>" +
     glyph("arrow");
   // Every island's stats added up, plus zapping and Wubbox progress.
-  $("totals").innerHTML = statPanel(undefined, [
+  $("totals").innerHTML = statPanel(completion(Object.values(model.stats)), [
     ...islandStats(),
     ...["Zapping", "Wubbox"].map((name) => ({
       name,

@@ -839,17 +839,44 @@ progress::-moz-progress-bar {
   font-size: 15px;
   margin-bottom: 6px;
 }
-.back,
-.back:enabled:hover {
-  background: none;
-  border: 0;
-  padding: 2px 0;
-  gap: 4px;
-  color: var(--sub);
+.back {
+  gap: 6px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 999px;
+  background: #2c2a48;
+  border-color: #545079;
+  color: #f1edff;
   font-size: 14px;
 }
 .back:enabled:hover {
-  color: white;
+  background: #3d3965;
+  border-color: var(--lilac);
+}
+.back svg {
+  width: 17px;
+  height: 17px;
+}
+/* A monster's page: its portrait in place of island art. */
+.monster-hero .scenery {
+  display: grid;
+  place-items: center;
+}
+.monster-hero .portrait {
+  position: relative;
+  zoom: 2.8;
+  filter: drop-shadow(0 2px 3px #090a174d);
+}
+.island-summary .variant {
+  color: #d4d3e8;
+}
+.island-summary .Rare,
+.island-summary .Elemental,
+.island-summary .Adult {
+  color: #77dafe;
+}
+.island-summary .Epic,
+.island-summary .Royal {
+  color: #e7a3ff;
 }
 .island-go[aria-pressed="true"],
 .island-go[aria-pressed="true"]:enabled:hover {
@@ -940,6 +967,42 @@ td button {
 .name {
   min-width: 155px;
   font-weight: 850;
+}
+/* Monster names open the monster's page. */
+button.name {
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  text-align: left;
+}
+button.name:enabled:hover {
+  background: none;
+}
+button.name:hover > span {
+  color: #dccfff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.island-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+td .island-link {
+  padding: 3px 12px 3px 4px;
+  font-size: 14px;
+}
+.island-link img {
+  width: 42px;
+  height: 32px;
+  object-fit: contain;
+}
+#info .checked {
+  color: var(--sub);
 }
 .name small {
   font-weight: 750;
@@ -2079,5 +2142,156 @@ button.grid-go:enabled:hover {
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation-duration: 3s;
+  }
+}
+
+/* Costumes: a card per monster, a tile per costume, and a chip per island
+   where the monster is owned. */
+#table.costumes {
+  overflow: visible;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.costume-card {
+  margin-bottom: 14px;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.costume-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+.costume-sum {
+  margin-left: auto;
+  display: grid;
+  justify-items: end;
+  color: var(--sub);
+  font-size: 14px;
+}
+.costume-sum b {
+  color: white;
+  font-size: 17px;
+  font-weight: 950;
+}
+.costume-sum small {
+  font-size: 12px;
+}
+.costume-card > header progress {
+  flex-basis: 100%;
+}
+.costume-card.locked {
+  background: #19192a;
+}
+.costume-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.costume {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: #16162a;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.costume.done {
+  border-color: #5e7a3c;
+  background: #1d2420;
+}
+.costume-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+}
+.costume-head strong {
+  font-size: 15px;
+  font-weight: 900;
+}
+.costume-how {
+  grid-row: 2;
+  color: var(--sub);
+  font-size: 13px;
+}
+.costume-count {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #2c2a48;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.done .costume-count {
+  background: var(--lime);
+  color: #243512;
+}
+.isles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.isle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px 3px 8px;
+  background: #232340;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.isle:hover {
+  border-color: #656184;
+}
+.isle:has(:checked) {
+  background: #2e3d1c;
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.isle input {
+  accent-color: #8fc45a;
+}
+.isle img {
+  width: 36px;
+  height: 28px;
+  object-fit: contain;
+}
+.costume-more {
+  color: var(--sub);
+  font-size: 13px;
+}
+.costume-more summary {
+  color: var(--sub);
+  font-weight: 750;
+}
+.costume-more summary:hover {
+  color: white;
+}
+.costume-more[open] summary {
+  margin-bottom: 4px;
+}
+.costume-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--sub);
+}
+@media (max-width: 640px) {
+  .costume-card {
+    padding: 12px 10px;
+  }
+  .costume-grid {
+    grid-template-columns: 1fr;
   }
 }

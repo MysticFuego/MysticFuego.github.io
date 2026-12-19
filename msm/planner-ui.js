@@ -94,7 +94,7 @@ function renderPlanner() {
  <button data-action="add" ${available.length ? "" : "disabled"}>Add target</button>
  <button data-action="active">Add active targets</button>
  <button data-action="clear">Clear plan</button>
- ${go("Completionist", "Island boosts")} ${go("Availability", "Availability")}
+ ${go("Completionist", "Island boosts")} ${refreshButton(false)}
  </div>
  <p>Times are local and assume successful breeds. Zap as soon as an egg is ready unless the schedule says to hold it.</p>
  <details id="structures" ${(expanded ?? !Object.keys(o.lanes).length) ? "open" : ""}><summary>Islands & structures · ${Object.keys(o.lanes).length} islands · ${Object.values(o.lanes).reduce((a, b) => a + b, 0)} structures</summary>

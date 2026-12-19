@@ -10,7 +10,6 @@ const sections = [
   "Overview",
   "Available monsters",
   "Costumes",
-  "Availability",
   "Inventory planner",
   "Zap targets",
   "Zap eggs",
@@ -181,9 +180,13 @@ function image(key) {
   const offset = index % 64;
   return `<span class="portrait" aria-hidden="true" style="background-image:var(--sheet-${Math.floor(index / 64)},url(icons-${Math.floor(index / 64)}.webp));background-position:-${(offset % 8) * 40}px -${Math.floor(offset / 8) * 40}px"></span>`;
 }
+// A monster's name opens its page, which shows it on every island.
 function nameCell(m) {
   const [, , , icon, name, , variant] = monsters[m];
-  return `<span class="name">${image(icon)}<span>${esc(name)}<small class="${esc(variant)}">${esc(variant)}</small></span></span>`;
+  const inner = `${image(icon)}<span>${esc(name)}<small class="${esc(variant)}">${esc(variant)}</small></span>`;
+  return model.groups[m] && !(section === "Monster" && pageMonster === m)
+    ? `<button class="name" data-go="Monster" data-mid="${m}" title="${esc(name)} on every island">${inner}</button>`
+    : `<span class="name">${inner}</span>`;
 }
 const tick = (key, enabled = true, title = key) =>
   key
@@ -237,14 +240,80 @@ function options(id, title, items) {
       .join("");
   if ([...el.options].some((o) => o.value === old)) el.value = old;
 }
-function navigate(name, i = "", m = "") {
+// The address bar names the open page, so the browser's back and forward
+// buttons, and a refresh, return to it: #costumes, #island/cold/rare, #monster/12.
+const slug = (v) =>
+  String(v)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+const routeGroups = [
+  "Common",
+  "Rare",
+  "Epic",
+  "Likes",
+  "Max level",
+  "Obtainable",
+];
+function routeUrl() {
+  const iid = catalog.Islands.find((a) => a[2] === $("island").value)?.[0];
+  const parts =
+    section === "Completionist"
+      ? iid
+        ? ["island", slug(island(iid))]
+        : []
+      : section === "Monster"
+        ? ["monster", pageMonster]
+        : section === "Overview"
+          ? []
+          : [
+              slug(section),
+              ...(iid ? [slug(island(iid))] : []),
+              ...(pageMonster ? ["monster", pageMonster] : []),
+            ];
+  if (parts.length && islandGroup && /^(Completionist|Monster)$/.test(section))
+    parts.push(slug(islandGroup));
+  return (
+    location.pathname.replace(/index\.html$/, "") +
+    location.search +
+    (parts.length ? "#" + parts.join("/") : "")
+  );
+}
+function readRoute() {
+  const [page, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const islandOf = (v) => catalog.Islands.find((a) => slug(a[2]) === v)?.[0];
+  const groupOf = (v) => routeGroups.find((g) => slug(g) === v) || "";
+  if (page === "island" && islandOf(rest[0]))
+    return ["Completionist", islandOf(rest[0]), "", groupOf(rest[1])];
+  if (page === "monster" && model.groups[+rest[0]])
+    return ["Monster", "", +rest[0], groupOf(rest[1])];
+  const name = sections.find((v) => slug(v) === page);
+  if (!name) return ["Overview", "", "", ""];
+  const k = rest.indexOf("monster");
+  return [
+    name,
+    islandOf(rest[0]) || "",
+    k >= 0 && monsters[+rest[k + 1]] ? +rest[k + 1] : "",
+    "",
+  ];
+}
+// "push" adds a history entry, "replace" rewrites the current one, "pop" shows
+// the entry the browser went back or forward to and "load" the page first opened.
+function navigate(name, i = "", m = "", group = "", how = "push") {
   toggleMenu(false);
   // Islands are picked from the Overview's island cards: an island page
-  // (Completionist) opens only for an island or a monster.
-  const islands = name === "Completionist" && !i && !m;
+  // (Completionist) opens only for an island.
+  const islands = name === "Completionist" && !i;
+  // Remember where this page was scrolled, for coming back to it.
+  if (how === "push")
+    history.replaceState(
+      { ...history.state, y: scrollY, t: $("table").scrollTop },
+      "",
+    );
   section = islands ? "Overview" : name;
-  islandGroup = "";
-  $("search").value = m ? label(m) : "";
+  islandGroup = group;
+  pageMonster = +m || 0;
+  $("search").value = "";
   for (const id of ["variant", "status", "method", "island"]) $(id).value = "";
   if (i)
     options(
@@ -252,21 +321,41 @@ function navigate(name, i = "", m = "") {
       "All islands",
       catalog.Islands.map((a) => a[2]),
     );
-  $("island").value = i ? island(i) : "";
+  $("island").value = i ? island(+i) : "";
   $("table").scrollTop = 0;
   render();
+  const url = routeUrl(),
+    same = url === location.pathname + location.search + location.hash;
+  if (how === "push" && !same)
+    history.pushState({ depth: (history.state?.depth || 0) + 1 }, "", url);
+  else if (!same) history.replaceState(history.state, "", url);
+  if (how === "pop" || how === "load") return;
   if (islands) document.querySelector(".island-tools").scrollIntoView();
   else window.scrollTo(0, 0);
 }
-// On an island's page, clearing filters keeps that island open.
+history.scrollRestoration = "manual";
+addEventListener("popstate", (e) => {
+  const [name, i, m, group] = readRoute();
+  navigate(name, i, m, group, "pop");
+  $("table").scrollTop = e.state?.t || 0;
+  window.scrollTo(0, e.state?.y || 0);
+});
+// Filters change the list in place, and clearing them keeps the page open.
 $("clear").onclick = () =>
-  navigate(section, section === "Completionist" ? (pageIsland() ?? "") : "");
+  navigate(
+    section,
+    section === "Completionist" ? (pageIsland() ?? "") : "",
+    section === "Monster" ? pageMonster : "",
+    "",
+    "replace",
+  );
 $("filters").oninput = () => {
   // Choosing "All islands" with no search goes back to the island cards.
   if (section === "Completionist" && !pageIsland() && !$("search").value.trim())
     return navigate("Completionist");
   $("table").scrollTop = 0;
   render();
+  history.replaceState(history.state, "", routeUrl());
 };
 document.addEventListener("change", (e) => {
   const el = e.target,
@@ -289,18 +378,21 @@ document.addEventListener("click", async (e) => {
   if (!b) return;
   const d = b.dataset;
   if ("combos" in d) return openCombos(b);
-  if (d.go) navigate(d.go, d.island, d.mid);
-  if (d.group) {
+  if ("back" in d)
+    return history.state?.depth ? history.back() : navigate("Overview");
+  if (d.go) navigate(d.go, d.island, d.mid, d.group);
+  else if (d.group) {
     islandGroup = islandGroup === d.group ? "" : d.group;
     $("table").scrollTop = 0;
     render();
+    history.replaceState(history.state, "", routeUrl());
   }
   if (d.auto) {
     const progress = { ...state.progress };
     delete progress[d.auto];
     update({ ...state, progress });
   }
-  if (b.id === "refresh" && !refreshing) {
+  if ("refresh" in d && !refreshing) {
     refreshing = true;
     b.disabled = true;
     notice("Checking the wiki…");
@@ -318,9 +410,24 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// Island icons in a monster's row open that monster's page.
 function islandButton(i, m, title) {
   title = esc(title);
-  return `<button class="availability-island" data-go="Completionist" data-island="${i}" data-mid="${m}" title="${title}" aria-label="${title}"><img src="art/${i}.webp" alt=""></button>`;
+  return `<button class="availability-island" data-go="Monster" data-mid="${m}" title="${title}" aria-label="${title}"><img src="art/${i}.webp" alt=""></button>`;
+}
+// An island's name and art, opening its page.
+function islandCell(i) {
+  return `<button class="island-link" data-go="Completionist" data-island="${i}"><img src="art/${i}.webp" alt="" loading="lazy">${esc(island(i))}</button>`;
+}
+// Offers come from the wiki; refreshing checks which are on now.
+function refreshButton(dated = true) {
+  const checked = new Date(state.availability?.checked || catalog.checked);
+  return (
+    `<button data-refresh ${refreshing ? "disabled" : ""} title="Check the wiki for what is offered now">Refresh offers</button>` +
+    (dated
+      ? `<span class="checked">Offers checked ${checked.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>`
+      : "")
+  );
 }
 function islandShortcut(r) {
   return islandButton(
@@ -476,30 +583,37 @@ function render() {
       return;
     rows.push(cells);
   }
-  // An island's page can list what is obtainable there now: the Available
-  // monsters table for that one island.
+  // An island's or monster's page can list what is obtainable there now: the
+  // Available monsters table for that one island or monster.
+  const mine = section === "Monster";
   const obtainable =
-    section === "Completionist" && iid && islandGroup === "Obtainable";
+    ((section === "Completionist" && iid) || mine) &&
+    islandGroup === "Obtainable";
   const view = obtainable ? "Available monsters" : section;
   switch (view) {
     case "Available monsters": {
+      const oneIsland = obtainable && !mine;
       headers = [
         "Monster",
         "Time",
-        ...(obtainable ? [] : ["Missing island"]),
+        ...(oneIsland ? [] : ["Missing island"]),
         "Market",
         "StarShop",
         "Breeding",
         "Transfer from",
       ];
-      info = obtainable
+      info = oneIsland
         ? "What you can get on " +
           esc(island(iid)) +
           " now. Times include the boosts above. Transfer from lists the islands where you own the monster and can send it from."
-        : "Times include the boosts set on each island's page. Select an island to open it. Transfer from lists the islands where you own the monster and can send it from.";
+        : mine
+          ? "Where you can get it now. Times include each island's boosts. Transfer from lists the islands where you own it and can send it from."
+          : "Times include the boosts set on each island's page. Select a monster to see it on every island. Transfer from lists the islands where you own the monster and can send it from. " +
+            refreshButton();
       methods.push("Market", "StarShop", "Breeding", "Transfer");
       byIsland = byVariant = true;
       for (const { m, missing } of x.now) {
+        if (mine && m !== pageMonster) continue;
         for (const r of missing)
           if (r.direct && r.direct !== "Market" && !r.shop && !r.breed)
             methods.push(r.direct);
@@ -522,12 +636,13 @@ function render() {
               ].join(" "),
             )
             .join(" "),
-          () => availableGroup(m, groups, !obtainable),
+          () => availableGroup(m, groups, !oneIsland),
         );
       }
       break;
     }
     case "Completionist":
+    case "Monster":
     case "Monster-Island":
       const mapping = section === "Monster-Island";
       headers = mapping
@@ -545,8 +660,8 @@ function render() {
             "From",
           ]
         : [
-            "Monster",
-            ...(iid ? [] : ["Island"]),
+            mine ? "Island" : "Monster",
+            ...(iid || mine ? [] : ["Island"]),
             "Owned",
             "Max level",
             "Likes",
@@ -557,10 +672,19 @@ function render() {
       // this table only tracks completion.
       info = mapping
         ? "Base methods and current acquisition routes."
-        : "Own a monster to track its level, likes and costumes.";
-      for (const r of Object.values(x.slots)) {
+        : mine
+          ? "Select an island to open it. Own the monster there to track its level, likes and costumes."
+          : "Own a monster to track its level, likes and costumes.";
+      for (const r of mine
+        ? x.groups[pageMonster] || []
+        : Object.values(x.slots)) {
         const { m, i, key, owned, way } = r;
-        if (!mapping && iid && islandGroup && !inGroup(r, islandGroup))
+        if (
+          !mapping &&
+          (iid || mine) &&
+          islandGroup &&
+          !inGroup(r, islandGroup)
+        )
           continue;
         add(
           m,
@@ -569,8 +693,8 @@ function render() {
           mapping ? r.method : null,
           mapping ? r.from + " " + r.time : "",
           () => [
-            nameCell(m),
-            ...(mapping || !iid ? [island(i)] : []),
+            mine ? islandCell(i) : nameCell(m),
+            ...(mapping || (!iid && !mine) ? [island(i)] : []),
             ...(mapping
               ? [
                   [m, i, r.t].join(" / "),
@@ -595,18 +719,19 @@ function render() {
           ],
         );
       }
+      // One monster's page has nothing to filter by variant.
+      if (mine) byVariant = false;
       break;
     case "Costumes":
-      headers = [
-        "Monster",
-        "Costume",
-        "Obtained by",
-        "Owned islands",
-        "Collected on",
-      ];
+      headers = [];
       info =
-        "Only owned islands count. Disabled boxes unlock when you own the monster.";
-      for (const { m, name, how, options, done, eligible } of x.costumes) {
+        "Tick each island where you have the costume. Only islands where you own the monster count." +
+        (pageMonster
+          ? ` Showing ${esc(monsters[pageMonster][4])} only. ${go("Costumes", "Show every monster", iid || "")}`
+          : "");
+      for (const c of x.costumes) {
+        const { m, name, how, options, done, eligible } = c;
+        if (pageMonster && m !== pageMonster) continue;
         const status = !eligible
           ? "No owned islands"
           : done === eligible
@@ -618,41 +743,9 @@ function render() {
           status,
           how,
           name,
-          () => [
-            nameCell(m),
-            esc(name),
-            esc(how),
-            status + " " + ratio(done, eligible),
-            '<div class="choices">' +
-              options
-                .filter((a) => !iid || a.i === iid)
-                .map(
-                  (a) =>
-                    "<label>" +
-                    tick(a.key, a.enabled) +
-                    island(a.i) +
-                    "</label>",
-                )
-                .join("") +
-              "</div>",
-          ],
+          Object.assign(() => costumeTile(c, iid), { m }),
         );
       }
-      break;
-    case "Availability":
-      headers = ["Monster", "Method", "Offer"];
-      info =
-        '<button id="refresh" ' +
-        (refreshing ? "disabled" : "") +
-        ">Refresh offers</button> Last checked " +
-        new Date(state.availability?.checked || catalog.checked).toUTCString() +
-        ' · <a href="https://mysingingmonsters.fandom.com/wiki/Availability">Wiki</a>';
-      for (const [m, method, on] of events())
-        add(m, null, on ? "Available" : "Not available", method, "", () => [
-          nameCell(m),
-          method,
-          on ? "Available" : "Not available",
-        ]);
       break;
     case "Zap targets":
       headers = [
@@ -846,7 +939,15 @@ function render() {
             cls,
             els.map((a) => image(a[3]) + esc(a[2])).join(" "),
             row[14],
-            go("Completionist", "Collection", "", m),
+            x.groups[m]
+              ? go(
+                  "Monster",
+                  x.groups[m].length +
+                    (x.groups[m].length === 1 ? " island" : " islands"),
+                  "",
+                  m,
+                )
+              : "—",
           ],
         );
       }
@@ -919,9 +1020,21 @@ function render() {
   options("status", "All statuses", statuses);
   options("method", "All methods", methods);
   $("info").innerHTML = info;
-  // Every table lists all its rows at once; the box scrolls under a fixed header.
-  const available = view === "Available monsters";
+  const available = view === "Available monsters",
+    costumes = view === "Costumes";
   $("table").classList.toggle("available", available);
+  $("table").classList.toggle("costumes", costumes);
+  $("pages").textContent =
+    rows.length.toLocaleString("en-US") +
+    (available ? " monster" : costumes ? " costume" : " row") +
+    (rows.length === 1 ? "" : "s");
+  if (costumes) {
+    $("table").innerHTML =
+      costumeCards(rows) ||
+      '<p class="costume-empty">No matches. Try clearing filters.</p>';
+    return;
+  }
+  // Every table lists all its rows at once; the box scrolls under a fixed header.
   $("table").innerHTML =
     "<table><thead><tr>" +
     headers
@@ -950,12 +1063,71 @@ function render() {
     (available ? "" : "</tbody>") +
     "</table>" +
     (rows.length ? "" : "<p>No matches. Try clearing filters.</p>");
-  $("pages").textContent =
-    rows.length.toLocaleString("en-US") +
-    (available ? " monster" : " row") +
-    (rows.length === 1 ? "" : "s");
+}
+// Costumes as cards: one per monster, with a tile per costume. A tile's island
+// chips are the islands where you own the monster; ticking one collects it there.
+function costumeTile({ m, name, how, options, done, eligible }, iid) {
+  const shown = options.filter((a) => !iid || a.i === iid),
+    owned = shown.filter((a) => a.enabled),
+    other = shown.filter((a) => !a.enabled);
+  const complete = eligible && done === eligible;
+  const chips = owned
+    .map(
+      (a) =>
+        `<label class="isle">${tick(a.key, true, name + " on " + island(a.i))}<img src="art/${a.i}.webp" alt="" loading="lazy"><span>${esc(island(a.i))}</span></label>`,
+    )
+    .join("");
+  const where = other.map((a) => esc(island(a.i))).join(", ");
+  return `<article class="costume${complete ? " done" : eligible ? "" : " locked"}">
+ <div class="costume-head"><strong>${esc(name)}</strong><span class="costume-how">${esc(how)}</span>${
+   eligible
+     ? `<b class="costume-count">${complete ? "Collected" : done + " / " + eligible}</b>`
+     : ""
+ }</div>
+ ${chips ? `<div class="isles">${chips}</div>` : ""}
+ ${
+   !other.length
+     ? ""
+     : other.length === 1 && !chips
+       ? `<p class="costume-more">Own it on ${where} to collect this.</p>`
+       : `<details class="costume-more"><summary>${chips ? "+" + other.length + " island" + (other.length === 1 ? "" : "s") + " you don't own it on" : "Own it on one of " + other.length + " islands to collect this"}</summary>${where}</details>`
+ }
+</article>`;
+}
+function costumeCards(rows) {
+  const tiles = new Map(),
+    sums = new Map();
+  for (const fn of rows) {
+    if (!tiles.has(fn.m)) tiles.set(fn.m, []);
+    tiles.get(fn.m).push(fn());
+  }
+  for (const { m, done, eligible } of model.costumes) {
+    const sum = sums.get(m) || [0, 0];
+    sums.set(m, [sum[0] + done, sum[1] + eligible]);
+  }
+  // Monsters you own come first: those are the costumes you can collect.
+  return [...tiles]
+    .sort((a, b) => !sums.get(a[0])[1] - !sums.get(b[0])[1])
+    .map(([m, list]) => {
+      const [done, eligible] = sums.get(m),
+        n = model.costumes.filter((c) => c.m === m).length;
+      return `<section class="costume-card${eligible ? "" : " locked"}" style="--tone:${groupTones[rarity(m)]}">
+ <header>${nameCell(m)}<span class="costume-sum">${
+   eligible
+     ? `<span><b>${done}</b> / ${eligible} collected</span>`
+     : "<span>Not owned yet</span>"
+ }<small>${n} costume${n === 1 ? "" : "s"}</small></span>${
+   eligible
+     ? `<progress value="${done}" max="${eligible}" aria-label="Costumes collected"></progress>`
+     : ""
+ }</header>
+ <div class="costume-grid">${list.join("")}</div>
+</section>`;
+    })
+    .join("");
 }
 initShell();
 model = calculate(state.progress, events());
-render();
+history.replaceState({ depth: 0, ...history.state }, "");
+navigate(...readRoute(), "load");
 cloudStart();
