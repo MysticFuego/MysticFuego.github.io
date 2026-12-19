@@ -42,7 +42,7 @@ function validate(s) {
     typeof s.progress !== "object" ||
     Array.isArray(s.progress)
   )
-    throw Error("Expected an MSM v2 save. Older saves open in Legacy tracker.");
+    throw Error("Expected a save exported from this tracker.");
   const keys = new Map();
   for (const [m, i, , , , , level, likes] of catalog.slots) {
     keys.set("owned." + m + "." + i, true);
@@ -94,7 +94,7 @@ function validate(s) {
 function notice(message) {
   $("notice").toggleAttribute(
     "data-quiet",
-    ["Local save", "Saved locally"].includes(message),
+    ["Local save", "Saved locally", "Synced with Dropbox"].includes(message),
   );
   $("notice").textContent = message;
 }
@@ -136,6 +136,7 @@ function update(next, message = "Saved locally") {
     state = next;
     model = calculated;
     notice(message);
+    cloudChanged();
   } catch (e) {
     notice("Change was not saved. " + e.message);
   }
@@ -169,7 +170,9 @@ $("export").onclick = () => {
 $("reset").onclick = () => {
   if (
     confirm(
-      "Clear this browser’s collection, including eggs and boosts? Export first to keep a copy.",
+      cloudOn()
+        ? "Clear your collection, including eggs and boosts? It's also cleared in your Dropbox and on your other synced devices. Export first to keep a copy."
+        : "Clear this browser’s collection, including eggs and boosts? Export first to keep a copy.",
     )
   )
     update(blank());
@@ -965,3 +968,4 @@ function render() {
 initShell();
 model = calculate(state.progress, events());
 render();
+cloudStart();

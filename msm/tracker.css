@@ -297,8 +297,7 @@ footer,
   border-radius: 14px;
   min-width: 190px;
 }
-#saves button,
-#saves a {
+#saves button {
   display: block;
   text-align: left;
   border: 0;
@@ -309,13 +308,73 @@ footer,
   font-weight: 750;
   border-radius: 8px;
 }
-#saves button:hover,
-#saves a:hover {
+#saves button:hover {
   background: #353554;
-  text-decoration: none;
 }
 #saves #reset {
   color: #ff9fa9;
+}
+#cloud {
+  border-block: 1px solid #41405a;
+  margin: 6px 0;
+  padding: 6px 0;
+}
+#cloudStatus {
+  padding: 6px 14px 8px;
+  font-size: 13px;
+  color: var(--sub);
+  max-width: 240px;
+}
+#cloudStatus b {
+  display: block;
+  color: #fff;
+  font-weight: 850;
+  margin-bottom: 2px;
+}
+#conflict {
+  background: #212137;
+  color: inherit;
+  border: 1px solid #41405a;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px #090919aa;
+  padding: 24px;
+  width: min(480px, calc(100% - 32px));
+}
+#conflict::backdrop {
+  background: #090919b8;
+}
+#conflict h2 {
+  font-size: 21px;
+  margin-bottom: 8px;
+}
+#conflict p {
+  color: var(--sub);
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+#conflict .choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+#conflict .choices button {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+  height: 100%;
+  text-align: left;
+  padding: 14px;
+}
+#conflict .choices span {
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 650;
+}
+#conflict .later {
+  width: 100%;
+  background: transparent;
 }
 .hero {
   position: relative;

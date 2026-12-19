@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#10101e" />
     <title>MSM Tracker · My Singing Monsters</title>
-    <link rel="stylesheet" href="tracker.css?v=transfer1" />
+    <link rel="stylesheet" href="tracker.css?v=sync1" />
   </head>
   <body>
     <aside id="rail">
@@ -51,11 +51,32 @@
             <button id="load">Import save</button>
             <input id="file" type="file" accept=".json" hidden />
             <button id="export">Export save</button>
-            <a href="legacy.html">Legacy tracker</a>
+            <div id="cloud" hidden>
+              <p id="cloudStatus"></p>
+              <button id="cloudConnect">Connect Dropbox</button>
+              <button id="cloudSync" hidden>Sync now</button>
+              <button id="cloudDisconnect" hidden>Disconnect Dropbox</button>
+            </div>
             <button id="reset">Reset progress</button>
           </div>
         </details>
       </header>
+      <dialog id="conflict" aria-labelledby="conflictTitle">
+        <form method="dialog">
+          <h2 id="conflictTitle">Which save should we keep?</h2>
+          <p id="conflictWhy"></p>
+          <div class="choices">
+            <button value="local">
+              <b>This device</b><span id="conflictLocal"></span>
+            </button>
+            <button value="cloud">
+              <b>Dropbox</b><span id="conflictCloud"></span>
+            </button>
+          </div>
+          <p>The other one is replaced. Export save first to keep a copy.</p>
+          <button value="later" class="later">Decide later</button>
+        </form>
+      </dialog>
 
       <section id="dashboard">
         <div class="hero">
@@ -129,6 +150,7 @@
     <script src="planner-ui.js?v=dashboard1"></script>
     <script src="grid.js?v=grid2"></script>
     <script src="dashboard.js?v=grid1"></script>
-    <script src="tracker.js?v=transfer1"></script>
+    <script src="cloud.js?v=sync2"></script>
+    <script src="tracker.js?v=sync1"></script>
   </body>
 </html>
