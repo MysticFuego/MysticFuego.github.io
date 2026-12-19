@@ -214,7 +214,7 @@ const waitReasons = {
   ],
   islands: [
     "No structure where they breed",
-    "Add a structure on one of their islands in the settings below.",
+    "Give one of their islands a breeding structure on its island page.",
   ],
   end: [
     "On offer, but the end isn't known",
@@ -308,23 +308,22 @@ function inventoryCard(r, o, now) {
  <button ${expired ? "disabled" : ""}>Save eggs</button></form></details>
  <a class="plan-wiki" href="${esc(t.url)}">Wiki inventory</a></article>`;
 }
-// Structures and timing have defaults, so they sit at the bottom, folded away.
+// Structures are set on each island's page; timing has defaults. Both sit at the
+// bottom, folded away.
 function planSettings(o, open) {
-  const islands = Object.keys(o.lanes).length,
-    structures = Object.values(o.lanes).reduce((a, b) => a + b, 0);
+  const lanes = Object.entries(o.lanes),
+    structures = lanes.reduce((n, [, a]) => n + a, 0);
   return `<details id="planSettings" class="plan-settings" ${open ? "open" : ""}>
- <summary>Settings · ${plural(islands, "island")} · ${plural(structures, "structure")} · ${o.gap} min between runs</summary>
+ <summary>Settings · ${plural(lanes.length, "island")} · ${plural(structures, "structure")} · ${o.gap} min between runs</summary>
  <h3>Breeding structures</h3>
- <p>Starts with one structure on each island where you own monsters. Breeding times use the boosts set on each island's page.</p>
- <div class="bar"><button data-action="all">One on every island</button><button data-action="none">None</button></div>
- <div class="plan-structures">${breedingIslands
-   .map(
-     (
-       i,
-     ) => `<div class="plan-isle${o.lanes[i] ? " on" : ""}"><label><img src="art/${i}.webp" alt="" loading="lazy">${esc(island(i))}<select data-lane="${i}" aria-label="${esc(island(i))} structures">${[0, 1, 2].map((n) => `<option ${(o.lanes[i] || 0) === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
- ${Array.from({ length: o.lanes[i] || 0 }, (_, j) => `<label class="plan-busy">Structure ${j + 1} busy until <input type="datetime-local" step="1" data-busy="${i}.${j + 1}" value="${localInput(o.busy[i + "." + (j + 1)])}"></label>`).join("")}</div>`,
-   )
-   .join("")}</div>
+ <p>Set how many each island has on its island page, next to its boosts. Every structure is taken to be free when you plan.</p>
+ <div class="plan-structures">${
+   lanes.length
+     ? lanes
+         .map(([i, n]) => `<span>${islandCell(+i)}<b>×${n}</b></span>`)
+         .join("")
+     : "<span>None yet.</span>"
+ }</div>
  <h3>Timing</h3>
  <div class="plan-fields">
   <label>Minutes between runs <input type="number" min="0" max="1440" data-opt="gap" value="${o.gap}"></label>
@@ -455,19 +454,23 @@ document.addEventListener("input", (e) => {
   pickerQuery = e.target.value;
   filterPicker();
 });
+// Each island's page sets how many breeding structures the planner uses there.
+document.addEventListener("change", (e) => {
+  const i = e.target.dataset.structures;
+  if (i === undefined) return;
+  const o = editPlan(),
+    n = +e.target.value;
+  if (n) o.lanes[i] = n;
+  else delete o.lanes[i];
+  storePlan(o);
+});
 document.addEventListener("change", (e) => {
   const el = e.target;
   if (!el.closest("#planner") || el.dataset.key !== undefined) return;
   const o = editPlan(),
     d = el.dataset;
   if (!el.checkValidity() || (el.type === "number" && !el.value)) return;
-  if (d.lane) {
-    if (+el.value) o.lanes[d.lane] = +el.value;
-    else delete o.lanes[d.lane];
-  } else if (d.busy) {
-    if (el.value) o.busy[d.busy] = Date.parse(el.value);
-    else delete o.busy[d.busy];
-  } else if (d.opt)
+  if (d.opt)
     o[d.opt] = el.type === "number" ? +el.value : Date.parse(el.value) || 0;
   else if ("clock" in d) {
     const t = targetOf(el),
@@ -511,12 +514,6 @@ document.addEventListener("click", (e) => {
       break;
     case "remove":
       o.ids = o.ids.filter((m) => m !== t.m);
-      break;
-    case "all":
-      for (const i of breedingIslands) o.lanes[i] ??= 1;
-      break;
-    case "none":
-      o.lanes = {};
       break;
     case "remaining": {
       const inputs = [...el.closest("details").querySelectorAll("[data-left]")];

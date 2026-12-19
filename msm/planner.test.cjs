@@ -66,10 +66,13 @@ const p = calculate(
 );
 assert.equal(sim([92], {}, p).runs.length, 0);
 assert.equal(sim([92], { clocks: { 92: now } }, p).runs.length, 4);
+// Older saves may hold "busy until" times; every structure starts free anyway.
 assert.equal(
   sim([92], { lanes: { 1: 1 }, busy: { 1.1: now + DAY } }).runs[0].start,
-  now + DAY,
+  now,
 );
+validatePlan({ ...o, busy: { 1.1: now } });
+assert.ok(!("busy" in planOptions({ plan: { ...o, busy: {} } }, x)));
 const one = sim([92], { lanes: { 1: 1 } });
 const two = sim([92], { lanes: { 1: 2 } });
 assert.ok(two.results[0].last < one.results[0].last);

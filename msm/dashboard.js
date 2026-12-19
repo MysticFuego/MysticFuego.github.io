@@ -3,10 +3,6 @@ const strokes = {
   "Available monsters": "M13 2 4 14h7l-1 8 10-13h-8z",
   Costumes: "M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0z",
   "Inventory planner": "M8 5H5v16h14V5h-3M9 3h6v4H9zM9 14l2 2 4-5",
-  "Zap targets":
-    "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 12l9-9",
-  "Zap eggs": "M20 14a8 8 0 0 1-16 0C4 9 9 2 12 2s8 7 8 12zM8 14l2-2 3 3 3-3",
-  "Zap requirements": "M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11",
   Wubbox: "M5 6h14l2 3v10l-3 2H6l-3-2V9zM12 6V2M8 11v2m8-2v2M9 17h6",
   "Wubbox sizes": "M3 15 15 3l6 6L9 21zM7 11l3 3m1-7 3 3",
   "Island grid": "M12 2 22 12 12 22 2 12zM7 7l10 10M17 7 7 17",
@@ -19,6 +15,7 @@ const strokes = {
   back: "M20 12H4m7-7-7 7 7 7",
   plus: "M12 5v14M5 12h14",
   done: "M5 12.5l4.5 4.5L19 7.5",
+  list: "M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11",
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
 };
 function glyph(key) {
@@ -44,10 +41,10 @@ function initShell() {
       .map((n) => `<button data-go="${n}">${glyph(n)}${esc(n)}</button>`)
       .join("");
   nav.innerHTML = `<h3>Collection</h3>${links(sections.slice(0, 3))}
- <h3>Zapping</h3>${links(sections.slice(3, 7))}
- <h3>Wubbox</h3>${links(sections.slice(7, 9))}
- <h3>Layout</h3>${links(sections.slice(9, 10))}
- <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(10))}</details>`;
+ <h3>Zapping</h3>${links(sections.slice(3, 4))}
+ <h3>Wubbox</h3>${links(sections.slice(4, 6))}
+ <h3>Layout</h3>${links(sections.slice(6, 7))}
+ <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(7))}</details>`;
   $("menu").onclick = () => toggleMenu(true);
   $("shade").onclick = () => toggleMenu(false);
   document.addEventListener("keydown", (e) => {
@@ -69,9 +66,7 @@ function initShell() {
     .insertAdjacentHTML("afterbegin", glyph("search"));
   $("findIsland").oninput = $("sort").onchange = renderIslands;
   for (const b of $("layouts").children) {
-    b.innerHTML = glyph(
-      b.dataset.layout === "cards" ? "Overview" : "Zap requirements",
-    );
+    b.innerHTML = glyph(b.dataset.layout === "cards" ? "Overview" : "list");
     b.onclick = () => {
       islandLayout = b.dataset.layout;
       renderIslands();
@@ -288,7 +283,9 @@ function renderIslandPage(i) {
   const j = catalog.Islands.findIndex((a) => a[0] === i);
   const s = model.stats[i],
     name = island(i);
-  const boosts = (catalog.boosts.find((b) => b[0] === i) || []).slice(1);
+  const boosts = (catalog.boosts.find((b) => b[0] === i) || []).slice(1),
+    breeds = breedingIslands.includes(i),
+    structures = planOptions(state, model).lanes[i] || 0;
   // Each stat filters the list below; Costumes opens this island's costumes.
   const stat = (g) =>
     statRow(
@@ -309,16 +306,20 @@ function renderIslandPage(i) {
  </div>
  <div class="stats" style="--tone:${islandColors[j % 10]}">${statPanel(s.progress, islandStats(i), stat)}</div>
  ${
-   boosts.some(Boolean)
-     ? `<div class="island-boosts"><strong>Boosts</strong>${boosts
+   breeds || boosts.some(Boolean)
+     ? `<div class="island-boosts"><strong>Breeding</strong>${
+         breeds
+           ? `<label>Structures <select data-structures="${i}" aria-label="Breeding structures on ${esc(name)}">${[0, 1, 2].map((n) => `<option ${structures === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>`
+           : ""
+       }${boosts
          .map((ok, b) =>
            ok
              ? `<label>${tick("boost." + i + "." + b, true, boostNames[b])}${boostNames[b]}</label>`
              : "",
          )
-         .join(
-           "",
-         )}<small>Obtainable times include the boosts you turn on.</small></div>`
+         .join("")}<small>${
+         breeds ? "The inventory planner breeds on these structures. " : ""
+       }Obtainable times include the boosts you turn on.</small></div>`
      : ""
  }`;
 }
@@ -378,7 +379,7 @@ function renderShell() {
       "aria-pressed",
       b.dataset.go === (islandPages ? "Overview" : section),
     );
-  if (sections.indexOf(section) >= 10)
+  if (sections.indexOf(section) >= 7)
     document.querySelector("nav details").open = true;
   for (const id of ["filters", "info", "table", "pages"])
     $(id).hidden = overview || planning || gridding;

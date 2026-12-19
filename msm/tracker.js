@@ -11,9 +11,6 @@ const sections = [
   "Available monsters",
   "Costumes",
   "Inventory planner",
-  "Zap targets",
-  "Zap eggs",
-  "Zap requirements",
   "Wubbox",
   "Wubbox sizes",
   "Island grid",
@@ -204,16 +201,6 @@ const tick = (key, enabled = true, title = key) =>
       (enabled ? "" : "disabled") +
       ">"
     : "—";
-const number = (key, max = Number.MAX_SAFE_INTEGER) =>
-  '<input type="number" aria-label="' +
-  esc(key) +
-  '" min="0" max="' +
-  max +
-  '" step="1" data-key="' +
-  esc(key) +
-  '" value="' +
-  (state.progress[key] ?? 0) +
-  '">';
 const go = (name, text, i = "", m = "") =>
   '<button data-go="' +
   name +
@@ -226,12 +213,6 @@ const go = (name, text, i = "", m = "") =>
   "</button>";
 const yes = (v) => (v ? "Yes" : "No");
 const ratio = (a, b) => (b ? a + " / " + b : "—");
-const list = (items, title) =>
-  "<details><summary>" +
-  esc(title) +
-  "</summary>" +
-  items.join("<br>") +
-  "</details>";
 function options(id, title, items) {
   const el = $(id),
     old = el.value;
@@ -391,11 +372,6 @@ document.addEventListener("click", async (e) => {
     $("table").scrollTop = 0;
     render();
     history.replaceState(history.state, "", routeUrl());
-  }
-  if (d.auto) {
-    const progress = { ...state.progress };
-    delete progress[d.auto];
-    update({ ...state, progress });
   }
   if ("refresh" in d) refreshOffers();
 });
@@ -583,11 +559,7 @@ function render() {
     if (status) statuses.push(status);
     if (method) methods.push(method);
     if (ids && iid && !ids.includes(iid)) return;
-    if (
-      m != null &&
-      $("variant").value &&
-      (m ? monsters[m][6] : "Flex") !== $("variant").value
-    )
+    if (m && $("variant").value && monsters[m][6] !== $("variant").value)
       return;
     if (status && $("status").value && status !== $("status").value) return;
     if (method && $("method").value && method !== $("method").value) return;
@@ -765,142 +737,6 @@ function render() {
         );
       }
       break;
-    case "Zap targets":
-      headers = [
-        "Target",
-        "Island",
-        "Method",
-        "Active",
-        "Base ready",
-        "Timer",
-        "Required eggs",
-        "Source",
-      ];
-      info =
-        go("Inventory planner", "Plan breeding runs") +
-        go("Zap eggs", "Record deliveries") +
-        " Activating a target redistributes pooled eggs in allocation order.";
-      for (const [m] of catalog.targets) {
-        const t = x.targets[m];
-        add(
-          m,
-          [t.i],
-          t.active ? "Active" : "Inactive",
-          t.method,
-          t.items.map((a) => a.egg.name).join(" "),
-          () => [
-            nameCell(m),
-            island(t.i),
-            t.method,
-            tick("active." + m),
-            tick(t.ready && "ready." + m) +
-              (t.base ? " " + esc(label(t.base)) : ""),
-            timerLabel(t),
-            list(
-              t.items.map(
-                (a) => esc(a.egg.name) + " " + ratio(a.delivered, a.qty),
-              ),
-              ratio(t.done, t.total),
-            ),
-            '<a href="' + esc(t.url) + '">Wiki</a>',
-          ],
-        );
-      }
-      break;
-    case "Zap eggs":
-      headers = [
-        "Egg",
-        "Needed",
-        "Pooled done",
-        "Planner done",
-        "To breed",
-        "Can breed now",
-        "For",
-        "Status",
-        "All targets",
-      ];
-      info =
-        "Pooled eggs are shared across active targets. Planner deliveries stay with their target.";
-      for (const [m, key] of catalog.eggs) {
-        const a = x.eggs[key],
-          remaining =
-            Math.max(0, a.pooled - a.done) + a.needed - a.pooled - a.placed,
-          status = !a.needed
-            ? "Not needed"
-            : remaining
-              ? "Missing"
-              : "Complete";
-        const names = a.items.map((r) => label(r.target.m) + " × " + r.qty);
-        add(
-          m,
-          null,
-          status,
-          a.sources.length ? "Breedable" : "Unavailable",
-          a.name + " " + names.join(" "),
-          () => [
-            m ? nameCell(m) : esc(key),
-            a.needed,
-            number("done." + key),
-            a.placed,
-            remaining,
-            a.sources.length ? list(a.sources, "Yes") : "No",
-            names.length
-              ? list(names.map(esc), names.length + " targets")
-              : "—",
-            status,
-            a.all,
-          ],
-        );
-      }
-      break;
-    case "Zap requirements":
-      headers = [
-        "Egg",
-        "Target",
-        "Island",
-        "Active",
-        "Quantity",
-        "Delivered",
-        "Remaining",
-        "Can breed",
-        "Order",
-      ];
-      info =
-        "Fixed Excel entries can be switched to automatic allocation. Edit pooled totals in Zap eggs.";
-      for (const {
-        egg,
-        target,
-        qty,
-        delivered,
-        order,
-        manual,
-      } of x.requirements)
-        add(
-          egg.m,
-          [target.i],
-          target.active ? "Active" : "Inactive",
-          manual in p ? "Fixed" : delivered === qty ? "Complete" : "Missing",
-          egg.name + " " + label(target.m),
-          () => [
-            egg.m ? nameCell(egg.m) : esc(egg.key),
-            esc(label(target.m)),
-            island(target.i),
-            yes(target.active),
-            qty,
-            target.pinned
-              ? delivered
-              : manual in p
-                ? number(manual, qty) +
-                  ' <button data-auto="' +
-                  esc(manual) +
-                  '">Use automatic</button>'
-                : delivered,
-            qty - delivered,
-            yes(egg.sources.length),
-            order,
-          ],
-        );
-      break;
     case "Wubbox":
       headers = ["Monster", "Wubbox", "Island", "Boxed", "Capacity"];
       info =
@@ -1029,11 +865,7 @@ function render() {
   options(
     "variant",
     "All variants",
-    byVariant
-      ? catalog.Monsters.map((a) => a[6]).concat(
-          ["Zap eggs", "Zap requirements"].includes(section) ? ["Flex"] : [],
-        )
-      : [],
+    byVariant ? catalog.Monsters.map((a) => a[6]) : [],
   );
   options("status", "All statuses", statuses);
   options("method", "All methods", methods);

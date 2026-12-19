@@ -1,4 +1,4 @@
-﻿// Dates use epoch milliseconds. A structure stays occupied until the egg is zapped.
+// Dates use epoch milliseconds. A structure stays occupied until the egg is zapped.
 const DAY = 86400000,
   MIN = 60000;
 // Template:MonsterQuery/Available switches Celestials at 15:00 UTC on the 1st.
@@ -23,17 +23,19 @@ function rule(t) {
   if (t.m === 90 || (t.i === 10 && t.base)) return "open";
   return "unknown";
 }
+// Structures are set on each island's page. Every structure is taken to be free
+// when the plan starts, so older saves' "busy until" times are dropped.
 function planOptions(s, x) {
   const islands = breedingIslands.filter((i) => x.stats[i].owned);
+  const { busy, ...plan } = s.plan || {};
   return {
     ids: [],
     clocks: {},
-    busy: {},
     lanes: Object.fromEntries(islands.map((i) => [i, 1])),
     gap: 5,
     buffer: 30,
     until: 0,
-    ...s.plan,
+    ...plan,
   };
 }
 function validatePlan(o) {
@@ -53,12 +55,8 @@ function validatePlan(o) {
     [o.clocks, o.lanes].some(
       (a) => typeof a !== "object" || Array.isArray(a),
     ) ||
-    !o.busy ||
-    typeof o.busy !== "object" ||
-    Array.isArray(o.busy) ||
-    Object.entries(o.busy).some(
-      ([lane, n]) => !/^\d+\.[12]$/.test(lane) || !date(n),
-    ) ||
+    (o.busy !== undefined &&
+      (!o.busy || typeof o.busy !== "object" || Array.isArray(o.busy))) ||
     Object.entries(o.clocks).some(
       ([m, n]) => !catalog.targets.some((t) => String(t[0]) === m) || !date(n),
     ) ||
@@ -165,8 +163,7 @@ function makeSchedule(x, options, now, ends = {}) {
     if (ascensions.includes(m)) o.clocks[m] ||= ascensionEnd(m, now);
   let free = {};
   for (const [i, n] of Object.entries(o.lanes))
-    for (let j = 1; j <= n; j++)
-      free[i + "." + j] = Math.max(now, o.busy?.[i + "." + j] || 0);
+    for (let j = 1; j <= n; j++) free[i + "." + j] = now;
   const results = [],
     runs = [],
     cache = new Map();
