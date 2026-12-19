@@ -311,7 +311,7 @@ function inventoryCard(r, o, now) {
 // Structures are set on each island's page; timing has defaults. Both sit at the
 // bottom, folded away.
 function planSettings(o, open) {
-  const lanes = Object.entries(o.lanes),
+  const lanes = Object.entries(o.lanes).filter(([i]) => !noZap(+i)),
     structures = lanes.reduce((n, [, a]) => n + a, 0);
   return `<details id="planSettings" class="plan-settings" ${open ? "open" : ""}>
  <summary>Settings · ${plural(lanes.length, "island")} · ${plural(structures, "structure")} · ${o.gap} min between runs</summary>

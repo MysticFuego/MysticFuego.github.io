@@ -284,7 +284,7 @@ function renderIslandPage(i) {
   const s = model.stats[i],
     name = island(i);
   const boosts = (catalog.boosts.find((b) => b[0] === i) || []).slice(1),
-    breeds = breedingIslands.includes(i),
+    breeds = structureIslands.includes(i),
     structures = planOptions(state, model).lanes[i] || 0;
   // Each stat filters the list below; Costumes opens this island's costumes.
   const stat = (g) =>
@@ -309,7 +309,15 @@ function renderIslandPage(i) {
    breeds || boosts.some(Boolean)
      ? `<div class="island-boosts"><strong>Breeding</strong>${
          breeds
-           ? `<label>Structures <select data-structures="${i}" aria-label="Breeding structures on ${esc(name)}">${[0, 1, 2].map((n) => `<option ${structures === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>`
+           ? `<label>Structures <select data-structures="${i}" aria-label="Breeding structures on ${esc(name)}">${[
+               0, 1, 2,
+             ]
+               .slice(0, maxStructures(i) + 1)
+               .map(
+                 (n) =>
+                   `<option ${structures === n ? "selected" : ""}>${n}</option>`,
+               )
+               .join("")}</select></label>`
            : ""
        }${boosts
          .map((ok, b) =>
@@ -318,7 +326,11 @@ function renderIslandPage(i) {
              : "",
          )
          .join("")}<small>${
-         breeds ? "The inventory planner breeds on these structures. " : ""
+         !breeds
+           ? ""
+           : noZap(i)
+             ? `Eggs can't be zapped from ${esc(name)}, so the inventory planner doesn't use these structures. `
+             : "The inventory planner breeds on these structures. "
        }Obtainable times include the boosts you turn on.</small></div>`
      : ""
  }`;

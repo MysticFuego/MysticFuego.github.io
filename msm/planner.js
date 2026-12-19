@@ -13,9 +13,14 @@ function ascensionEnd(m, now) {
   }
   return 0;
 }
-const breedingIslands = catalog.Islands.map((a) => a[0]).filter(
-  (i) => !noZap(i) && catalog.slots.some((r) => r[1] === i && r[3] === "Breed"),
+// Islands with a breeding structure. Eggs can't be zapped from Seasonal Shanty or
+// Mythical Island, so the planner breeds only on the rest. Paironormal Carnival
+// has no bonus structure, so it has one at most.
+const structureIslands = catalog.Islands.map((a) => a[0]).filter((i) =>
+  catalog.slots.some((r) => r[1] === i && r[3] === "Breed"),
 );
+const breedingIslands = structureIslands.filter((i) => !noZap(i));
+const maxStructures = (i) => (i === 36 || i === 37 ? 1 : 2);
 function rule(t) {
   if (zapDays[t.m]) return "first";
   if (t.method === "Ascend") return "month";
@@ -26,9 +31,9 @@ function rule(t) {
 // Structures are set on each island's page. Every structure is taken to be free
 // when the plan starts, so older saves' "busy until" times are dropped.
 function planOptions(s, x) {
-  const islands = breedingIslands.filter((i) => x.stats[i].owned);
+  const islands = structureIslands.filter((i) => x.stats[i].owned);
   const { busy, ...plan } = s.plan || {};
-  return {
+  const o = {
     ids: [],
     clocks: {},
     lanes: Object.fromEntries(islands.map((i) => [i, 1])),
@@ -37,6 +42,14 @@ function planOptions(s, x) {
     until: 0,
     ...plan,
   };
+  // Older saves may hold more structures than an island can have.
+  o.lanes = Object.fromEntries(
+    Object.entries(o.lanes).map(([i, n]) => [
+      i,
+      Math.min(n, maxStructures(+i)),
+    ]),
+  );
+  return o;
 }
 function validatePlan(o) {
   const date = (n) => Number.isSafeInteger(n) && n >= 0 && n < 8640000000000000;
@@ -62,7 +75,7 @@ function validatePlan(o) {
     ) ||
     Object.entries(o.lanes).some(
       ([i, n]) =>
-        !breedingIslands.map(String).includes(i) || ![1, 2].includes(n),
+        !structureIslands.map(String).includes(i) || ![1, 2].includes(n),
     )
   )
     throw Error("Invalid inventory planner settings");

@@ -73,6 +73,18 @@ assert.equal(
 );
 validatePlan({ ...o, busy: { 1.1: now } });
 assert.ok(!("busy" in planOptions({ plan: { ...o, busy: {} } }, x)));
+// Shanty and Mythical keep a structure count, but no egg is planned there;
+// Paironormal Carnival has one structure at most.
+validatePlan({ ...o, lanes: { 25: 1, 27: 2 } });
+assert.equal(sim([92], { lanes: { 25: 1, 27: 2 } }).runs.length, 0);
+assert.equal(
+  planOptions({ plan: { ...o, lanes: { 36: 2, 1: 2 } } }, x).lanes[36],
+  1,
+);
+assert.equal(
+  planOptions({ plan: { ...o, lanes: { 36: 2, 1: 2 } } }, x).lanes[1],
+  2,
+);
 const one = sim([92], { lanes: { 1: 1 } });
 const two = sim([92], { lanes: { 1: 2 } });
 assert.ok(two.results[0].last < one.results[0].last);
