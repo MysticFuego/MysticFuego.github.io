@@ -118,7 +118,6 @@ nav summary,
 #saves summary,
 #obtain,
 .island-go,
-.stat span,
 .back,
 .island-boosts label,
 .island-tools,
@@ -401,7 +400,7 @@ footer,
   text-shadow: 0 3px 5px #25164140;
 }
 .hero p {
-  margin: 6px 0 0;
+  margin: 6px 0 22px;
   color: #e4dbfa;
   font-size: 16px;
 }
@@ -501,41 +500,101 @@ footer,
 #totals {
   margin: 20px 0 32px;
 }
-.stat {
-  --tone: #b59afa;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 9px 2px;
-  text-align: left;
-  padding: 16px 17px;
-  align-items: baseline;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-}
-.stat span,
 progress {
   grid-column: 1/-1;
 }
-.stat span {
-  font-size: 14px;
-  color: #d4d3e8;
-  font-weight: 800;
-  gap: 8px;
+/* Stats: the overall bar on top, then one bar per stat, one below the other. */
+.stats {
+  container-type: inline-size;
+  margin: 16px 0;
+  padding: 16px 10px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
 }
-.stat b {
-  color: var(--tone);
-  font-size: 13px;
+.overall {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 9px 12px;
+  padding: 0 10px 14px;
+}
+.overall span {
+  font-size: 16px;
   font-weight: 900;
 }
+.overall b {
+  font-size: 22px;
+  font-weight: 950;
+}
+.overall progress {
+  height: 12px;
+}
+.stat-group {
+  display: grid;
+  gap: 2px;
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+}
+.stat-group:empty {
+  display: none;
+}
+.stat {
+  --tone: #b59afa;
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 124px 58px;
+  grid-template-areas: "label bar nums pct";
+  align-items: center;
+  gap: 16px;
+  padding: 6px 10px;
+  text-align: left;
+  font-weight: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+.stat span {
+  grid-area: label;
+  font-size: 14px;
+  font-weight: 800;
+  color: #d4d3e8;
+}
+.stat progress {
+  grid-area: bar;
+  height: 8px;
+}
 .stat strong {
-  font-size: 21px;
+  grid-area: nums;
+  justify-self: end;
+  font-size: 16px;
   font-weight: 950;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .stat small {
-  font-size: 14px;
+  color: var(--sub);
+  font-size: 13px;
   font-weight: 700;
+}
+.stat b {
+  grid-area: pct;
+  justify-self: end;
+  color: var(--tone);
+  font-size: 14px;
+  font-weight: 900;
+}
+.stats button[aria-pressed="true"],
+.stats button[aria-pressed="true"]:enabled:hover {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 13%, var(--panel));
+}
+/* Narrow panels put each bar under its label and numbers. */
+@container (max-width: 520px) {
+  .stat {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "label nums pct" "bar bar bar";
+    gap: 6px 10px;
+  }
 }
 progress {
   display: block;
@@ -778,32 +837,7 @@ progress::-moz-progress-bar {
 .island-summary p {
   color: var(--sub);
   font-size: 15px;
-}
-/* The one completion bar, above stat cards that show only their numbers. */
-.overall {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: min(100%, 430px);
-  margin: 14px 0 22px;
-}
-.overall progress {
-  flex: 1;
-  height: 10px;
-}
-.overall span {
-  white-space: nowrap;
-  color: #e4dbfa;
-  font-size: 15px;
-  font-weight: 700;
-}
-.overall b {
-  color: white;
-  font-size: 17px;
-  font-weight: 950;
-}
-.island-summary .overall {
-  margin: 2px 0 8px;
+  margin-bottom: 6px;
 }
 .back,
 .back:enabled:hover {
@@ -829,44 +863,6 @@ progress::-moz-progress-bar {
   font-weight: 950;
   gap: 7px;
   border-radius: 12px;
-}
-.island-stats {
-  display: grid;
-  gap: 12px;
-  margin: 16px 0;
-}
-.island-stats > div {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 12px;
-}
-.island-stats > div:empty {
-  display: none;
-}
-/* Rows wrap by the width the cards get, not the screen's: the menu takes room too. */
-.island-stats {
-  container-type: inline-size;
-}
-@container (max-width: 960px) {
-  .island-stats > div {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@container (max-width: 520px) {
-  .island-stats > div {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .island-stats > div > :last-child:nth-child(odd) {
-    grid-column: 1/-1;
-  }
-}
-.island-stats button[aria-pressed="true"],
-.island-stats button[aria-pressed="true"]:enabled:hover {
-  border-color: var(--tone);
-  background: color-mix(in srgb, var(--tone) 13%, var(--panel));
-  box-shadow: inset 0 0 0 1px var(--tone);
 }
 .island-boosts {
   display: flex;
@@ -1079,19 +1075,6 @@ summary {
   main {
     padding-inline: 24px;
   }
-  .stat {
-    padding: 13px 11px;
-  }
-  .stat strong {
-    font-size: 18px;
-  }
-  .stat small,
-  .stat b {
-    font-size: 12px;
-  }
-  .stat span {
-    font-size: 13px;
-  }
   .hero-copy {
     width: 53%;
   }
@@ -1220,14 +1203,6 @@ summary {
   }
   .island-summary {
     padding: 16px 18px 20px;
-  }
-  .island-stats,
-  .island-stats > div {
-    gap: 9px;
-  }
-  .stat {
-    padding: 11px 13px;
-    gap: 6px 2px;
   }
   .island-boosts small {
     margin-left: 0;

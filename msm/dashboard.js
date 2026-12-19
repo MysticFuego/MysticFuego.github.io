@@ -205,16 +205,16 @@ function islandStats(i) {
     .filter((g) => g.total)
     .map((g) => ({ ...g, tone: groupTones[g.name] || "#b59afa" }));
 }
-// A stat card: a button when it does something, a plain box otherwise. Cards
-// carry no bar: the one overall bar sits above them.
-function statCard({ name, done, total, tone }, action = "") {
+// One stat as a labelled bar: a button when it does something, a plain row otherwise.
+function statRow({ name, done, total, tone }, action = "") {
   const tag = action ? "button" : "div",
     n = (v) => v.toLocaleString("en-US");
   return `<${tag} class="stat" style="--tone:${tone}" ${action}><span>${esc(name)}</span>
+ <progress value="${done}" max="${total || 1}" aria-label="${esc(name)}"></progress>
  <strong>${n(done)} <small>/ ${n(total)}</small></strong><b>${pct(done / total || 0)}</b></${tag}>`;
 }
-// The completion bar for one island or, with no island, all of them together.
-function overallBar(i) {
+// Completion for one island or, with no island, all of them together.
+function overallRow(i) {
   let done = 0,
     total = 0;
   for (const s of i == null ? Object.values(model.stats) : [model.stats[i]]) {
@@ -222,9 +222,10 @@ function overallBar(i) {
     total += s.count + s.checks + s.styles;
   }
   const share = done / total || 0;
-  return `<div class="overall"><progress value="${share}" max="1" aria-label="Overall completion"></progress><span><b>${pct(share)}</b> complete</span></div>`;
+  return `<div class="overall"><span>Overall completion</span><b>${pct(share)}</b><progress value="${share}" max="1" aria-label="Overall completion"></progress></div>`;
 }
-// Monster groups on the first row; everything else on the second.
+// The overall bar on top, then every stat's bar one below the other: monster
+// groups first, then the rest.
 const statGroups = [
   "Common",
   "Rare",
@@ -233,16 +234,19 @@ const statGroups = [
   "Dipsters",
   "Celestials",
 ];
-function statRows(stats, card = statCard) {
-  return [true, false]
-    .map(
-      (first) =>
-        `<div>${stats
-          .filter((g) => statGroups.includes(g.name) === first)
-          .map((g) => card(g))
-          .join("")}</div>`,
-    )
-    .join("");
+function statPanel(i, stats, row = statRow) {
+  return (
+    overallRow(i) +
+    [true, false]
+      .map(
+        (first) =>
+          `<div class="stat-group">${stats
+            .filter((g) => statGroups.includes(g.name) === first)
+            .map((g) => row(g))
+            .join("")}</div>`,
+      )
+      .join("")
+  );
 }
 const boostNames = ["Enhanced structure", "Island skin", "Titansoul boost"];
 function renderIslandPage(i) {
@@ -250,9 +254,9 @@ function renderIslandPage(i) {
   const s = model.stats[i],
     name = island(i);
   const boosts = (catalog.boosts.find((b) => b[0] === i) || []).slice(1);
-  // Each card filters the list below; Costumes opens this island's costumes.
+  // Each stat filters the list below; Costumes opens this island's costumes.
   const stat = (g) =>
-    statCard(
+    statRow(
       g,
       g.name === "Costumes"
         ? `data-go="Costumes" data-island="${i}" title="Open ${esc(name)} costumes"`
@@ -265,11 +269,10 @@ function renderIslandPage(i) {
    <button class="back" data-go="Completionist">← All islands</button>
    <h2>${esc(name)}</h2>
    <p>${s.owned} of ${s.count} monsters owned</p>
-   ${overallBar(i)}
    <button class="island-go" data-group="Obtainable" aria-pressed="${islandGroup === "Obtainable"}" title="List what you can get here now" ${s.now ? "" : "disabled"}>${glyph("Available monsters")}${s.now} obtainable now</button>
   </div>
  </div>
- <div class="island-stats">${statRows(islandStats(i), stat)}</div>
+ <div class="stats" style="--tone:${islandColors[j % 10]}">${statPanel(i, islandStats(i), stat)}</div>
  ${
    boosts.some(Boolean)
      ? `<div class="island-boosts"><strong>Boosts</strong>${boosts
@@ -320,7 +323,6 @@ function renderShell() {
     " monster slots filled across " +
     catalog.Islands.length +
     " islands";
-  $("overall").innerHTML = overallBar();
   $("obtain").innerHTML =
     glyph("Available monsters") +
     "Available monsters <b>" +
@@ -328,7 +330,7 @@ function renderShell() {
     "</b>" +
     glyph("arrow");
   // Every island's stats added up, plus zapping and Wubbox progress.
-  $("totals").innerHTML = statRows([
+  $("totals").innerHTML = statPanel(undefined, [
     ...islandStats(),
     ...["Zapping", "Wubbox"].map((name) => ({
       name,
