@@ -14,9 +14,6 @@ const strokes = {
   bed: "M3 19V6m0 8h18v5m0-5v-2a3 3 0 0 0-3-3h-8v5M7 11h.01",
   pin: "M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11zM12 10h.01",
   Reference: "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
-  "Level & likes": "M12 21 4 13C-3 5 7 1 12 7c5-6 15-2 8 6z",
-  Owned:
-    "M5 9 3 3l6 3a11 11 0 0 1 6 0l6-3-2 6a8 8 0 1 1-14 0M9 12h.1M15 12h.1M10 16q2 2 4 0",
   save: "M4 3h13l4 4v14H3V3zM8 3v6h8V3M8 21v-7h8v7",
   down: "m6 9 6 6 6-6",
   arrow: "M4 12h16m-7-7 7 7-7 7",
@@ -174,14 +171,15 @@ const groupTones = {
   Costumes: "#6bd6f7",
   Likes: "#ff88ae",
   "Max level": "#caf584",
+  Zapping: "#ffa77d",
+  Wubbox: "#9fb2ff",
 };
+// Stats for one island, or summed over every island when i is left out.
 function islandStats(i) {
   const p = state.progress;
+  // Groups keep the game's order; ones an island lacks are dropped below.
   const groups = new Map(
-    ["Common", "Rare", "Epic", "Seasonal"].map((name) => [
-      name,
-      { name, done: 0, total: 0 },
-    ]),
+    statGroups.map((name) => [name, { name, done: 0, total: 0 }]),
   );
   const tally = (name, done) => {
     if (!groups.has(name)) groups.set(name, { name, done: 0, total: 0 });
@@ -192,19 +190,48 @@ function islandStats(i) {
   const likes = [],
     levels = [];
   for (const r of Object.values(model.slots))
-    if (r.i === i) {
+    if (i == null || r.i === i) {
       tally(slotGroup(r), r.owned);
       if (r.likes) likes.push(p["likes." + r.key]);
       if (r.level) levels.push(p["level." + r.key]);
     }
   for (const [m, name, , ids] of catalog.CostumeGrid)
-    if (ids.includes(i))
-      tally("Costumes", p["CostumeGrid." + m + "." + name + "." + i]);
+    for (const j of ids)
+      if (i == null || j === i)
+        tally("Costumes", p["CostumeGrid." + m + "." + name + "." + j]);
   for (const done of likes) tally("Likes", done);
   for (const done of levels) tally("Max level", done);
   return [...groups.values()]
     .filter((g) => g.total)
     .map((g) => ({ ...g, tone: groupTones[g.name] || "#b59afa" }));
+}
+// A stat card: a button when it does something, a plain box otherwise.
+function statCard({ name, done, total, tone }, action = "") {
+  const tag = action ? "button" : "div",
+    n = (v) => v.toLocaleString("en-US");
+  return `<${tag} class="stat" style="--tone:${tone}" ${action}><span>${esc(name)}</span>
+ <strong>${n(done)} <small>/ ${n(total)}</small></strong><b>${pct(done / total || 0)}</b>
+ <progress value="${done}" max="${total || 1}" aria-label="${esc(name)}"></progress></${tag}>`;
+}
+// Monster groups on the first row; everything else on the second.
+const statGroups = [
+  "Common",
+  "Rare",
+  "Epic",
+  "Seasonal",
+  "Dipsters",
+  "Celestials",
+];
+function statRows(stats, card = statCard) {
+  return [true, false]
+    .map(
+      (first) =>
+        `<div>${stats
+          .filter((g) => statGroups.includes(g.name) === first)
+          .map((g) => card(g))
+          .join("")}</div>`,
+    )
+    .join("");
 }
 const boostNames = ["Enhanced structure", "Island skin", "Titansoul boost"];
 function renderIslandPage(i) {
@@ -212,18 +239,14 @@ function renderIslandPage(i) {
   const s = model.stats[i],
     name = island(i);
   const boosts = (catalog.boosts.find((b) => b[0] === i) || []).slice(1);
-  // Monster groups on the first row; costumes, likes and levels on the second.
-  const stats = islandStats(i),
-    extras = ["Costumes", "Likes", "Max level"];
-  const stat = ({ name: label, done, total, tone }) => {
-    const target =
-      label === "Costumes"
+  // Each card filters the list below; Costumes opens this island's costumes.
+  const stat = (g) =>
+    statCard(
+      g,
+      g.name === "Costumes"
         ? `data-go="Costumes" data-island="${i}" title="Open ${esc(name)} costumes"`
-        : `data-group="${esc(label)}" aria-pressed="${islandGroup === label}" title="List only ${esc(label)}"`;
-    return `<button style="--tone:${tone}" ${target}><span>${esc(label)}</span>
- <strong>${done} <small>/ ${total}</small></strong><b>${pct(done / total)}</b>
- <progress value="${done}" max="${total}" aria-label="${esc(label)}"></progress></button>`;
-  };
+        : `data-group="${esc(g.name)}" aria-pressed="${islandGroup === g.name}" title="List only ${esc(g.name)}"`,
+    );
   $("islandPage").innerHTML = `
  <div class="island-hero" style="--tone:${islandColors[j % 10]}">
   <span class="scenery"><img src="art/${i}.webp" alt=""></span>
@@ -234,15 +257,7 @@ function renderIslandPage(i) {
    <button class="island-go" data-group="Obtainable" aria-pressed="${islandGroup === "Obtainable"}" title="List what you can get here now" ${s.now ? "" : "disabled"}>${glyph("Available monsters")}${s.now} obtainable now</button>
   </div>
  </div>
- <div class="island-stats">${[false, true]
-   .map(
-     (extra) =>
-       `<div>${stats
-         .filter((g) => extras.includes(g.name) === extra)
-         .map(stat)
-         .join("")}</div>`,
-   )
-   .join("")}</div>
+ <div class="island-stats">${statRows(islandStats(i), stat)}</div>
  ${
    boosts.some(Boolean)
      ? `<div class="island-boosts"><strong>Boosts</strong>${boosts
@@ -253,7 +268,7 @@ function renderIslandPage(i) {
          )
          .join(
            "",
-         )}<small>Times below include the boosts you turn on.</small></div>`
+         )}<small>Obtainable times include the boosts you turn on.</small></div>`
      : ""
  }`;
 }
@@ -299,23 +314,16 @@ function renderShell() {
     model.now.length +
     "</b>" +
     glyph("arrow");
-  const destinations = [
-    "Completionist",
-    "Completionist",
-    "Costumes",
-    "Inventory planner",
-    "Wubbox",
-  ];
-  $("totals").innerHTML = Object.entries(model.totals)
-    .map(
-      ([name, [done, max]], j) => `
- <button data-go="${destinations[j]}">
- <span>${glyph(name === "Zapping" ? "Available monsters" : name)}${name}</span>
- <strong>${done.toLocaleString("en-US")} <small>/ ${max.toLocaleString("en-US")}</small></strong>
- <b>${pct(done / max || 0)}</b>
- <progress value="${done}" max="${max || 1}" aria-label="${name}"></progress></button>`,
-    )
-    .join("");
+  // Every island's stats added up, plus zapping and Wubbox progress.
+  $("totals").innerHTML = statRows([
+    ...islandStats(),
+    ...["Zapping", "Wubbox"].map((name) => ({
+      name,
+      done: model.totals[name][0],
+      total: model.totals[name][1],
+      tone: groupTones[name],
+    })),
+  ]);
   renderIslands();
   return true;
 }

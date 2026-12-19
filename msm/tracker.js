@@ -27,7 +27,6 @@ const sections = [
   "Rarities",
 ];
 let section = sections[0],
-  page = 0,
   state,
   model,
   refreshing = false;
@@ -244,7 +243,6 @@ function navigate(name, i = "", m = "") {
   // (Completionist) opens only for an island or a monster.
   const islands = name === "Completionist" && !i && !m;
   section = islands ? "Overview" : name;
-  page = 0;
   islandGroup = "";
   $("search").value = m ? label(m) : "";
   for (const id of ["variant", "status", "method", "island"]) $(id).value = "";
@@ -267,7 +265,6 @@ $("filters").oninput = () => {
   // Choosing "All islands" with no search goes back to the island cards.
   if (section === "Completionist" && !pageIsland() && !$("search").value.trim())
     return navigate("Completionist");
-  page = 0;
   $("table").scrollTop = 0;
   render();
 };
@@ -295,11 +292,6 @@ document.addEventListener("click", async (e) => {
   if (d.go) navigate(d.go, d.island, d.mid);
   if (d.group) {
     islandGroup = islandGroup === d.group ? "" : d.group;
-    page = 0;
-    render();
-  }
-  if (d.page) {
-    page += Number(d.page);
     $("table").scrollTop = 0;
     render();
   }
@@ -556,14 +548,14 @@ function render() {
             "Monster",
             ...(iid ? [] : ["Island"]),
             "Owned",
-            "Obtainable",
-            "Time",
             "Max level",
             "Likes",
             "Boxed",
             "Costumes",
             "Progress",
           ];
+      // How to get each monster is on the island's "obtainable now" list, so
+      // this table only tracks completion.
       info = mapping
         ? "Base methods and current acquisition routes."
         : "Own a monster to track its level, likes and costumes.";
@@ -575,8 +567,8 @@ function render() {
           m,
           [i],
           owned ? "Owned" : "Missing",
-          mapping ? r.method : way,
-          r.from + " " + r.time,
+          mapping ? r.method : null,
+          mapping ? r.from + " " + r.time : "",
           () => [
             nameCell(m),
             ...(mapping || !iid ? [island(i)] : []),
@@ -594,8 +586,6 @@ function render() {
                 ]
               : [
                   tick("owned." + key),
-                  way + (r.from ? " from " + r.from : ""),
-                  r.time,
                   tick(r.level && "level." + key, owned),
                   tick(r.likes && "likes." + key, owned),
                   tick(r.box),
@@ -931,9 +921,7 @@ function render() {
   options("status", "All statuses", statuses);
   options("method", "All methods", methods);
   $("info").innerHTML = info;
-  const size = 60,
-    last = Math.max(0, Math.ceil(rows.length / size) - 1);
-  page = Math.min(last, Math.max(0, page));
+  // Every table lists all its rows at once; the box scrolls under a fixed header.
   const available = view === "Available monsters";
   $("table").classList.toggle("available", available);
   $("table").innerHTML =
@@ -951,7 +939,6 @@ function render() {
     "</tr></thead>" +
     (available ? "" : "<tbody>") +
     rows
-      .slice(page * size, page * size + size)
       .map((fn) =>
         available
           ? fn()
@@ -965,22 +952,10 @@ function render() {
     (available ? "" : "</tbody>") +
     "</table>" +
     (rows.length ? "" : "<p>No matches. Try clearing filters.</p>");
-  $("pages").innerHTML =
-    '<button data-page="-1" ' +
-    (!page ? "disabled" : "") +
-    ">Previous</button> " +
-    rows.length +
-    (available
-      ? rows.length === 1
-        ? " monster · Page "
-        : " monsters · Page "
-      : " rows · Page ") +
-    (page + 1) +
-    " of " +
-    (last + 1) +
-    ' <button data-page="1" ' +
-    (page === last ? "disabled" : "") +
-    ">Next</button>";
+  $("pages").textContent =
+    rows.length.toLocaleString("en-US") +
+    (available ? " monster" : " row") +
+    (rows.length === 1 ? "" : "s");
 }
 initShell();
 model = calculate(state.progress, events());
