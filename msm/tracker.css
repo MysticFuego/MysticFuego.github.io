@@ -111,7 +111,7 @@ svg {
   flex: none;
 }
 .bar,
-header,
+main > header,
 .brand,
 nav button,
 nav summary,
@@ -235,7 +235,7 @@ nav details[open] summary svg:last-child {
   padding-top: 18px;
   border-top: 1px solid var(--line);
 }
-header {
+main > header {
   min-height: 84px;
   gap: 18px;
 }
@@ -1038,99 +1038,6 @@ summary {
 #pages {
   justify-content: center;
 }
-#planner details,
-#planner p {
-  margin: 12px 0;
-}
-#planner h2 {
-  margin-top: 24px;
-}
-#planner article,
-#structures,
-#planner > .bar:first-child {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  min-width: 0;
-  padding: 18px;
-}
-#planner > .bar:first-child {
-  background: linear-gradient(110deg, #382965, #25243f);
-}
-#planner [data-action="add"],
-#planner [data-action="replan"],
-#planner form button {
-  background: var(--lime);
-  color: #243512;
-}
-#planner article .bar,
-.lanes label,
-.egg-count {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-#planner article progress {
-  margin-block: 14px;
-}
-#planner article .bar {
-  margin: 9px 0;
-}
-#planner article > div:first-child {
-  margin-top: 0;
-}
-#planner article .name {
-  font-size: 17px;
-  flex: 1;
-}
-#planner article a {
-  font-size: 13px;
-}
-#planner label {
-  font-size: 14px;
-  min-width: 0;
-}
-#planner label input {
-  padding: 7px;
-}
-#planner .warning,
-#planner .warning summary {
-  color: #ffc78f;
-}
-#planner .fits {
-  color: #97ebc9;
-}
-#planner [data-end] {
-  display: block;
-  color: #ffce77;
-  font-size: 20px;
-}
-#planner form {
-  max-height: 320px;
-  overflow: auto;
-}
-#planner form button {
-  position: sticky;
-  bottom: 0;
-}
-.lanes,
-.inventory {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-  gap: 14px;
-}
-.lanes label,
-.egg-count {
-  padding: 5px;
-  flex-wrap: wrap;
-}
-.lanes > div {
-  padding: 6px;
-  background: var(--bg);
-  border-radius: 11px;
-  min-width: 0;
-}
 @media (max-width: 1260px) {
   :root {
     --rail: 205px;
@@ -1172,7 +1079,7 @@ summary {
   .menu-open {
     overflow: hidden;
   }
-  header {
+  main > header {
     min-height: 74px;
   }
 }
@@ -1245,7 +1152,7 @@ summary {
     width: 100%;
     padding-bottom: 8px;
   }
-  header {
+  main > header {
     flex-wrap: wrap;
     gap: 9px;
     padding-block: 12px;
@@ -1393,19 +1300,6 @@ summary {
     min-width: 106px;
     gap: 6px;
     font-size: 13px;
-  }
-  #planner article,
-  #structures,
-  #planner > .bar:first-child {
-    padding: 12px;
-  }
-  #planner .settings label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 6px;
-    width: 100%;
   }
 }
 @media (max-width: 385px) {
@@ -2293,5 +2187,547 @@ button.grid-go:enabled:hover {
   }
   .costume-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Inventory planner: a summary with the picker, then what to breed now, what is
+   waiting, the inventories, and the settings folded away at the bottom. */
+#planner {
+  display: grid;
+  gap: 18px;
+}
+#planner p {
+  margin: 0;
+}
+.plan-summary,
+.picker,
+.plan-block,
+.plan-settings {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 16px;
+  min-width: 0;
+}
+.plan-summary {
+  display: grid;
+  gap: 14px;
+  background: linear-gradient(110deg, #2f2556, var(--panel));
+}
+.plan-intro {
+  font-size: 16px;
+  color: #e4dbfa !important;
+}
+.plan-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.plan-stat {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  background: #16162a;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tone);
+  border-radius: 12px;
+}
+.plan-stat span {
+  color: #d4d3e8;
+  font-size: 14px;
+  font-weight: 800;
+}
+.plan-stat b {
+  font-size: 28px;
+  font-weight: 950;
+  line-height: 1.1;
+}
+.plan-stat small {
+  color: var(--sub);
+  font-size: 12px;
+}
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.plan-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--lime);
+  color: #243512;
+  border: 0;
+  box-shadow: 0 3px 0 #70994e;
+}
+.plan-add:enabled:hover {
+  background: #e2ffa8;
+}
+.plan-add[aria-expanded="true"],
+.plan-add[aria-expanded="true"]:enabled:hover {
+  background: #2e3d1c;
+  color: var(--lime);
+  box-shadow: inset 0 0 0 2px var(--lime);
+}
+.plan-offers {
+  margin-left: auto;
+  color: var(--sub);
+  font-size: 14px;
+}
+/* Picker: a tile per inventory, grouped by island. */
+.picker {
+  display: grid;
+  gap: 14px;
+}
+.picker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.picker-bar input {
+  flex: 1 1 220px;
+}
+.picker-places {
+  display: flex;
+  gap: 6px;
+}
+.picker-places [aria-pressed="true"],
+.picker-places [aria-pressed="true"]:enabled:hover {
+  border-color: var(--lilac);
+  background: #3a3260;
+}
+.pick-group h3,
+.plan-lane h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 16px;
+}
+.pick-group h3 img,
+.plan-lane h3 img {
+  width: 44px;
+  height: 34px;
+  object-fit: contain;
+}
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 8px;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 7px;
+  text-align: left;
+  background: #16162a;
+}
+.pick > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.pick b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+}
+.pick .Rare {
+  color: #77dafe;
+}
+.pick .Epic {
+  color: #e7a3ff;
+}
+.pick-count {
+  color: var(--sub);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.pick-count.done {
+  color: var(--lime);
+}
+.pick.on,
+.pick.on:enabled:hover {
+  border-color: var(--lime);
+  background: #2e3d1c;
+}
+.picker-none {
+  color: var(--sub);
+}
+/* Breed now: one list per structure. */
+.plan-block {
+  display: grid;
+  gap: 14px;
+}
+.plan-block > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.plan-block h2 small {
+  margin-left: 4px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: #2c2a48;
+  font-size: 15px;
+  vertical-align: middle;
+}
+.plan-from {
+  margin-left: auto;
+  color: var(--sub);
+  font-size: 14px;
+}
+.plan-empty {
+  padding: 18px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  text-align: center;
+}
+#planner .plan-warning {
+  color: #ffc78f;
+}
+.plan-lanes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.plan-lane {
+  padding: 12px;
+  background: #16162a;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.plan-lane h3 small {
+  margin-left: auto;
+  color: var(--sub);
+  font-size: 13px;
+}
+.plan-lane ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 520px;
+  overflow: auto;
+}
+.plan-lane li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 8px 10px;
+  background: #1e1e32;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.plan-lane li.next {
+  background: #2e3d1c;
+  box-shadow: inset 0 0 0 1px #6f9446;
+}
+.plan-lane time {
+  grid-column: 2;
+  grid-row: 1;
+  font-weight: 900;
+  text-align: right;
+}
+.plan-lane li .name {
+  grid-row: 1;
+  min-width: 0;
+}
+.run-when,
+.run-for {
+  grid-column: 1 / -1;
+}
+.plan-lane time b {
+  color: var(--lime);
+}
+.run-when,
+.run-for {
+  color: var(--sub);
+}
+/* Waiting eggs, by why they wait. */
+.wait-title {
+  font-size: 15px;
+}
+.wait-title small {
+  display: block;
+  color: var(--sub);
+  font-weight: 700;
+}
+.wait-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 8px;
+}
+.wait-egg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  background: #16162a;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.wait-egg .name {
+  min-width: 0;
+}
+.wait-n {
+  font-size: 17px;
+  font-weight: 950;
+  color: #ffc78f;
+}
+.wait-egg small {
+  grid-column: 1 / -1;
+  color: var(--sub);
+  font-size: 12px;
+}
+/* Inventory cards. */
+.plan-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.plan-card {
+  --tone: var(--lilac);
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  background: #16162a;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--tone);
+  border-radius: 14px;
+  min-width: 0;
+}
+.plan-card.done {
+  --tone: var(--lime);
+}
+.plan-card.ok {
+  --tone: #77dafe;
+}
+.plan-card.wait {
+  --tone: #ffc78f;
+}
+.plan-card.warn {
+  --tone: #ff9b9b;
+}
+.plan-card > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plan-card > header .name {
+  flex: 1;
+  font-size: 16px;
+}
+.plan-remove {
+  padding: 2px 10px;
+  font-size: 18px;
+  line-height: 1.2;
+  color: var(--sub);
+}
+.plan-meta {
+  font-size: 13px;
+}
+.plan-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.plan-progress b {
+  color: white;
+}
+#planner .plan-status {
+  color: var(--tone);
+  font-weight: 850;
+}
+.plan-issues {
+  margin: 0;
+  padding-left: 18px;
+  color: #ffc7c7;
+  font-size: 13px;
+}
+.plan-waits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.plan-waits span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #3a2e1e;
+  color: #ffd9a8;
+  font-size: 12px;
+  font-weight: 800;
+}
+.plan-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.plan-timer {
+  font-size: 14px;
+}
+.plan-timer [data-end] {
+  display: block;
+  color: #ffce77;
+  font-size: 20px;
+}
+.plan-more summary {
+  font-size: 14px;
+}
+.plan-more[open] {
+  display: grid;
+  gap: 8px;
+}
+.plan-more label,
+.plan-fields label,
+.plan-busy {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.plan-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.plan-left input {
+  width: 5rem;
+}
+.plan-more form {
+  display: grid;
+  gap: 4px;
+  max-height: 320px;
+  overflow: auto;
+}
+.egg-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.plan-more form button,
+#planner [data-action="replan"] {
+  background: var(--lime);
+  color: #243512;
+}
+.plan-more form button {
+  position: sticky;
+  bottom: 0;
+}
+.plan-wiki {
+  font-size: 13px;
+}
+/* Settings. */
+.plan-settings[open] {
+  display: grid;
+  gap: 12px;
+}
+.plan-settings summary {
+  font-weight: 850;
+}
+.plan-settings h3 {
+  font-size: 15px;
+  margin-top: 6px;
+}
+.plan-structures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 8px;
+}
+.plan-isle {
+  display: grid;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #16162a;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  opacity: 0.7;
+}
+.plan-isle.on {
+  opacity: 1;
+  border-color: #545079;
+}
+.plan-isle > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.plan-isle img {
+  width: 40px;
+  height: 30px;
+  object-fit: contain;
+}
+.plan-isle select {
+  margin-left: auto;
+  padding: 4px 8px;
+}
+.plan-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+}
+.plan-links {
+  font-size: 14px;
+}
+@media (max-width: 800px) {
+  .plan-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .plan-offers,
+  .plan-from {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 640px) {
+  .plan-summary,
+  .picker,
+  .plan-block,
+  .plan-settings {
+    padding: 12px;
+  }
+  .plan-stat b {
+    font-size: 22px;
+  }
+  /* Two tiles a row on phones: the count moves under the name. */
+  .pick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .pick {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 8px;
+    padding: 6px;
+  }
+  .pick .portrait {
+    grid-row: span 2;
+  }
+  .pick-count {
+    grid-column: -2;
+    font-size: 12px;
   }
 }

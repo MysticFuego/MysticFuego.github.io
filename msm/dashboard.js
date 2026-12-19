@@ -17,6 +17,8 @@ const strokes = {
   down: "m6 9 6 6 6-6",
   arrow: "M4 12h16m-7-7 7 7-7 7",
   back: "M20 12H4m7-7-7 7 7 7",
+  plus: "M12 5v14M5 12h14",
+  done: "M5 12.5l4.5 4.5L19 7.5",
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
 };
 function glyph(key) {

@@ -9,11 +9,11 @@ function timerLabel(t) {
 }
 const when = (n) =>
   new Date(n).toLocaleString(undefined, {
+    weekday: "short",
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-    second: "2-digit",
   });
 function localInput(n) {
   if (!n) return "";
@@ -34,136 +34,309 @@ function left(ms) {
     "s"
   );
 }
-let plannerPage = 0;
-function watchlist(results, runs) {
-  const counts = new Map();
-  for (const { t } of results)
-    for (const { egg, qty, delivered } of t.items) {
-      if (qty <= delivered) continue;
-      if (!counts.has(egg.key))
-        counts.set(egg.key, { egg, need: 0, planned: 0, targets: [] });
-      const row = counts.get(egg.key);
-      row.need += qty - delivered;
-      row.targets.push(label(t.m) + " × " + (qty - delivered));
-    }
-  for (const r of runs) counts.get(r.key).planned++;
-  if (!counts.size) return "";
-  const rows = [...counts.values()].sort(
-    (a, b) =>
-      b.need - b.planned - (a.need - a.planned) ||
-      a.egg.name.localeCompare(b.egg.name),
-  );
-  return `<details><summary>Egg watchlist · ${counts.size} types · ${rows.reduce((n, r) => n + r.need - r.planned, 0)} eggs unscheduled</summary>
- <div class="schedule"><table><thead><tr><th>Egg</th><th>Remaining</th><th>Scheduled</th><th>For</th></tr></thead><tbody>
- ${rows.map((r) => `<tr><td>${esc(r.egg.name)}</td><td>${r.need}</td><td>${r.planned}</td><td>${esc(r.targets.join(", "))}</td></tr>`).join("")}
- </tbody></table></div></details>`;
-}
+const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+// "Brump" for a Common, "Rare Brump" otherwise.
+const shortName = (m) =>
+  monsters[m][6] === "Common" ? monsters[m][4] : label(m);
+// Inventories are picked from a grid that opens by itself while the plan is empty.
+let pickerOpen = null,
+  pickerQuery = "",
+  pickerPlace = 0,
+  lastRuns = [];
+const places = [
+  [10, "Wublin"],
+  [16, "Celestial"],
+  [26, "Amber"],
+];
 function renderPlanner() {
   const o = planOptions(state, model),
     now = Date.now();
   const start = o.start && o.start < now ? o.start : now;
-  const { results, runs } = makeSchedule(model, o, start);
-  const available = catalog.targets
-    .map(([m]) => model.targets[m])
-    .filter((t) => !o.ids.includes(t.m));
+  const { results, runs } = makeSchedule(
+    model,
+    o,
+    start,
+    state.availability?.ends,
+  );
   const box = $("planner");
-  const expanded = box.querySelector("#structures")?.open;
-  const settingsOpen = box.querySelector("#timing")?.open;
+  const settingsOpen = box.querySelector("#planSettings")?.open;
   const stale = results.some(
     (r) => !r.complete && r.end && r.end <= now && r.runs.length,
   );
-  const safeRuns = stale ? [] : runs;
-  plannerPage = Math.max(
-    0,
-    Math.min(plannerPage, Math.ceil(safeRuns.length / 50) - 1),
-  );
-  const selected = available
-    .map(
-      (t) =>
-        '<option value="' +
-        t.m +
-        '">' +
-        esc(label(t.m)) +
-        " · " +
-        island(t.i) +
-        "</option>",
-    )
-    .join("");
+  lastRuns = stale ? [] : runs;
+  if (pickerOpen === null) pickerOpen = !o.ids.length;
+  const waiting = waitingEggs(results),
+    waitN = waiting.reduce((n, w) => n + w.n, 0),
+    togo = results.reduce((n, r) => n + r.t.total - r.t.done, 0),
+    on = events().filter((e) => e[2]).length;
   box.innerHTML = `
- <div class="bar"><select id="newTarget" aria-label="Inventory monster">${selected}</select>
- <button data-action="add" ${available.length ? "" : "disabled"}>Add target</button>
- <button data-action="active">Add active targets</button>
- <button data-action="clear">Clear plan</button>
- ${go("Completionist", "Island boosts")} ${refreshButton(false)}
+ <div class="plan-summary">
+  ${
+    o.ids.length
+      ? `<div class="plan-stats">
+   ${planStat("Inventories", results.length, results.filter((r) => r.complete).length + " complete")}
+   ${planStat("Eggs to go", togo, "across the plan")}
+   ${planStat("Breed now", lastRuns.length, lastRuns.length === 1 ? "run planned" : "runs planned", "#caf584")}
+   ${planStat("Waiting for offers", waitN, waitN === 1 ? "egg" : "eggs", "#ffc78f")}
+  </div>`
+      : `<p class="plan-intro">Pick the Wublins, Celestials and Amber vessels you're filling. The planner schedules their eggs on your breeding structures, and lists the ones that aren't on offer yet.</p>`
+  }
+  <div class="plan-actions">
+   <button class="plan-add" data-action="picker" aria-expanded="${pickerOpen}">${glyph(pickerOpen ? "done" : "plus")}${pickerOpen ? "Done picking" : "Add inventories"}</button>
+   ${o.ids.length ? '<button data-action="clear">Clear plan</button>' : ""}
+   <span class="plan-offers">${plural(on, "offer")} on · checked ${when(offersChecked())}</span>
+   ${refreshButton(false)}
+  </div>
  </div>
- <p>Times are local and assume successful breeds. Zap as soon as an egg is ready unless the schedule says to hold it.</p>
- <details id="structures" ${(expanded ?? !Object.keys(o.lanes).length) ? "open" : ""}><summary>Islands & structures · ${Object.keys(o.lanes).length} islands · ${Object.values(o.lanes).reduce((a, b) => a + b, 0)} structures</summary>
- <p>Defaults to one structure on islands with owned monsters. Both structures use the boosts set on that island’s page.</p>
- <div class="bar"><button data-action="all">All islands</button><button data-action="none">None</button></div>
- <div class="lanes">${breedingIslands
-   .map(
-     (
-       i,
-     ) => `<div><label>${esc(island(i))} <select data-lane="${i}">${[0, 1, 2].map((n) => `<option ${(o.lanes[i] || 0) === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
- ${Array.from({ length: o.lanes[i] || 0 }, (_, j) => `<label>#${j + 1} busy until <input type="datetime-local" step="1" data-busy="${i}.${j + 1}" value="${localInput(o.busy[i + "." + (j + 1)])}"></label>`).join("")}</div>`,
-   )
-   .join("")}</div></details>
- <details id="timing" ${settingsOpen ? "open" : ""}><summary>Timing & offers ? ${o.gap} min between runs ? ${o.buffer} min to spare</summary>
- <div class="bar settings"><label>Minutes between runs <input type="number" min="0" max="1440" data-opt="gap" value="${o.gap}"></label>
- <label>Minutes to spare <input type="number" min="0" max="1440" data-opt="buffer" value="${o.buffer}"></label>
- <label>Limited breeding ends <input type="datetime-local" step="1" data-opt="until" value="${localInput(o.until)}"></label></div>
- <small>Offers checked ${when(Date.parse(state.availability?.checked || catalog.checked))}. For limited eggs, refresh availability and enter the earliest applicable breeding cutoff. Without it, only permanent sources are used.</small></details>
- <h2>Inventories · ${results.length}</h2>
- ${watchlist(results, safeRuns)}
- <div class="inventory">${results.map((r) => inventoryCard(r, o, now)).join("") || "Choose a monster above to see its requirements and breeding schedule."}</div>
- <div class="bar settings"><strong>Breeding runs · ${safeRuns.length}</strong><span>Planned from ${when(start)}</span>
- <button data-action="replan">Replan from now</button>
- <button data-action="csv" ${safeRuns.length ? "" : "disabled"}>Export runs</button></div>
- ${stale ? '<p class="warning">A deadline passed. Replan before starting another run.</p>' : ""}
+ ${pickerOpen ? picker(o) : ""}
  ${
-   safeRuns.length
-     ? `<div class="schedule"><table><thead><tr><th>Start breeding</th><th>Structure</th><th>Egg</th><th>Ready</th><th>Zap at</th><th>Target</th></tr></thead><tbody>${safeRuns
-         .slice(plannerPage * 50, plannerPage * 50 + 50)
-         .map(
-           (r) =>
-             `<tr><td>${when(r.start)}</td><td>${island(r.i)} #${r.lane.split(".")[1]}</td><td>${nameCell(r.m)}${r.limited ? " · limited" : ""}${typeof r.key === "string" ? " · " + esc(r.key) : ""}</td><td>${when(r.ready)}</td><td>${r.zap > r.ready ? "Hold until " : ""}${when(r.zap)}</td><td>${esc(label(r.target))}</td></tr>`,
-         )
-         .join("")}</tbody></table></div>
- <div class="bar"><button data-action="prev" ${plannerPage ? "" : "disabled"}>Previous</button> Page ${plannerPage + 1} of ${Math.ceil(safeRuns.length / 50)} <button data-action="next" ${(plannerPage + 1) * 50 >= safeRuns.length ? "disabled" : ""}>Next</button></div>`
+   o.ids.length
+     ? breedNow(lastRuns, stale, start, waitN) +
+       (waiting.length ? waitingBlock(waiting) : "") +
+       `<section class="plan-block"><header><h2>Inventories <small>${results.length}</small></h2></header>
+ <div class="plan-cards">${results.map((r) => inventoryCard(r, o, now)).join("")}</div></section>`
      : ""
  }
- <p><a href="https://mysingingmonsters.fandom.com/wiki/Zapping">Wiki timer rules</a> · <a href="https://www.msmpokegamer.com/inventory-planner">Planner inspiration</a></p>`;
-  box.querySelector('[data-action="csv"]').onclick = () =>
-    downloadRuns(safeRuns);
+ ${planSettings(o, settingsOpen)}
+ <p class="plan-links"><a href="https://mysingingmonsters.fandom.com/wiki/Zapping">Wiki timer rules</a> · <a href="https://www.msmpokegamer.com/inventory-planner">Planner inspiration</a></p>`;
+  filterPicker();
+  refreshStaleOffers();
+}
+function planStat(name, n, note, tone = "#b59afa") {
+  return `<div class="plan-stat" style="--tone:${tone}"><span>${name}</span><b>${n.toLocaleString("en-US")}</b><small>${esc(note)}</small></div>`;
+}
+function picker(o) {
+  const active = Object.values(model.targets).filter(
+    (t) => t.active && !o.ids.includes(t.m),
+  ).length;
+  const groups = places.map(([place, name]) => {
+    const tiles = catalog.targets
+      .filter((a) => a[1] === place)
+      .map(([m]) => {
+        const t = model.targets[m],
+          on = o.ids.includes(m),
+          [, , , icon, title, , variant] = monsters[m];
+        return `<button class="pick${on ? " on" : ""}" data-action="toggle" data-m="${m}" data-find="${esc(label(m).toLowerCase())}" aria-pressed="${on}" title="${on ? "Remove from" : "Add to"} the plan">${image(icon)}<span><b>${esc(title)}</b><small class="${esc(variant)}">${esc(variant)}${t.active ? " · active" : ""}</small></span><span class="pick-count${t.done === t.total ? " done" : ""}">${t.done}/${t.total}</span></button>`;
+      })
+      .join("");
+    return `<div class="pick-group" data-place="${place}"><h3><img src="art/${place}.webp" alt="">${name}</h3><div class="pick-grid">${tiles}</div></div>`;
+  });
+  return `<section class="picker">
+ <div class="picker-bar">
+  <input id="pickerSearch" type="search" placeholder="Search inventories" aria-label="Search inventories" value="${esc(pickerQuery)}">
+  <div class="picker-places">${places.map(([place, name]) => `<button data-action="place" data-place="${place}" aria-pressed="false">${name}</button>`).join("")}</div>
+  <button data-action="active" ${active ? "" : "disabled"}>Add active inventories${active ? " (" + active + ")" : ""}</button>
+ </div>
+ ${groups.join("")}
+ <p class="picker-none" hidden>No inventories match.</p>
+</section>`;
+}
+// Search and the island buttons hide tiles in place, so typing keeps focus.
+function filterPicker() {
+  const q = pickerQuery.trim().toLowerCase();
+  let shown = 0;
+  for (const g of document.querySelectorAll(".pick-group")) {
+    let any = 0;
+    for (const b of g.querySelectorAll(".pick")) {
+      b.hidden = !b.dataset.find.includes(q);
+      any += !b.hidden;
+    }
+    g.hidden = !any || (pickerPlace && +g.dataset.place !== pickerPlace);
+    shown += !g.hidden;
+  }
+  for (const b of document.querySelectorAll('.picker [data-action="place"]'))
+    b.setAttribute("aria-pressed", +b.dataset.place === pickerPlace);
+  const none = document.querySelector(".picker-none");
+  if (none) none.hidden = !!shown;
+}
+function eggCell(egg) {
+  return egg.m
+    ? nameCell(egg.m)
+    : `<span class="name"><span>${esc(egg.name)}<small>Any match</small></span></span>`;
+}
+// The runs on each structure, in order: start the first one now.
+function breedNow(runs, stale, start, waitN) {
+  const lanes = new Map();
+  for (const r of runs) {
+    if (!lanes.has(r.lane)) lanes.set(r.lane, []);
+    lanes.get(r.lane).push(r);
+  }
+  return `<section class="plan-block">
+ <header><h2>Breed now <small>${runs.length}</small></h2><span class="plan-from">Planned from ${when(start)}</span>
+ <button data-action="replan">Replan from now</button>
+ <button data-action="csv" ${runs.length ? "" : "disabled"}>Export runs</button></header>
+ ${stale ? '<p class="plan-warning">A deadline passed. Replan before starting another run.</p>' : ""}
+ ${
+   runs.length
+     ? `<p class="plan-note">Times are local and assume each breed succeeds. Zap an egg as soon as it's ready unless it says to wait.</p>
+ <div class="plan-lanes">${[...lanes]
+   .sort((a, b) => a[1][0].start - b[1][0].start)
+   .map(([lane, list]) => {
+     const [i, n] = lane.split(".");
+     return `<article class="plan-lane"><h3><img src="art/${i}.webp" alt="">${esc(island(+i))}<small>Structure ${n} · ${plural(list.length, "run")}</small></h3>
+ <ol>${list
+   .map(
+     (r, j) => `<li${j ? "" : ' class="next"'}>
+  <time>${j ? "" : "<b>Next</b> "}${when(r.start)}</time>
+  ${nameCell(r.m)}
+  <span class="run-when">Ready ${when(r.ready)}${r.zap > r.ready ? " · zap " + when(r.zap) : ""}${r.limited ? " · on offer" : ""}</span>
+  <span class="run-for">For ${esc(shortName(r.target))}${typeof r.key === "string" ? " · " + esc(r.key) : ""}</span>
+ </li>`,
+   )
+   .join("")}</ol></article>`;
+   })
+   .join("")}</div>`
+     : `<p class="plan-empty">${
+         waitN
+           ? "Nothing to breed right now: the eggs left are waiting for offers. Offers refresh by themselves, so check back when a promotion starts."
+           : "Nothing to breed right now."
+       }</p>`
+ }
+</section>`;
+}
+function waitingEggs(results) {
+  const eggs = new Map();
+  for (const r of results)
+    for (const w of r.waiting) {
+      if (!eggs.has(w.egg.key)) eggs.set(w.egg.key, { ...w, n: 0, for: [] });
+      const e = eggs.get(w.egg.key);
+      e.n += w.n;
+      e.for.push(r.t.m);
+    }
+  return [...eggs.values()].sort(
+    (a, b) => b.n - a.n || a.egg.name.localeCompare(b.egg.name),
+  );
+}
+const waitReasons = {
+  offer: [
+    "Not on offer now",
+    "These breed again when a promotion offers them.",
+  ],
+  islands: [
+    "No structure where they breed",
+    "Add a structure on one of their islands in the settings below.",
+  ],
+  end: [
+    "On offer, but the end isn't known",
+    "Set when offers end in the settings below.",
+  ],
+  none: ["Can't be bred", "Get these another way."],
+};
+function waitingBlock(list) {
+  const total = list.reduce((n, w) => n + w.n, 0);
+  return `<section class="plan-block">
+ <header><h2>Waiting <small>${total}</small></h2></header>
+ ${Object.entries(waitReasons)
+   .map(([reason, [title, note]]) => {
+     const eggs = list.filter((w) => w.reason === reason);
+     if (!eggs.length) return "";
+     return `<h3 class="wait-title">${title} <small>${note}</small></h3><div class="wait-grid">${eggs
+       .map((w) => {
+         const names = w.for.map(shortName);
+         return `<div class="wait-egg">${eggCell(w.egg)}<b class="wait-n">×${w.n}</b>
+ <small>For ${esc(names.slice(0, 3).join(", "))}${names.length > 3 ? " +" + (names.length - 3) : ""}${
+   w.islands.length && reason !== "offer"
+     ? "<br>Breeds on " + esc(w.islands.map(island).join(", "))
+     : ""
+ }</small></div>`;
+       })
+       .join("")}</div>`;
+   })
+   .join("")}
+</section>`;
 }
 function inventoryCard(r, o, now) {
-  const { t, kind, end, issues, complete } = r,
+  const { t, kind, end, issues, waiting, complete, runs } = r,
     m = t.m,
     clock = o.clocks[m];
   const fresh = kind === "first" && !clock;
   const expired = !fresh && !complete && end && end <= now;
   const clockValue = kind === "month" ? clock || ascensionEnd(m, now) : clock;
-  return `<article data-target="${m}">
- <div class="bar">${nameCell(m)}<button data-action="remove">Remove</button></div>
- <p>${island(t.i)} · ${timerLabel(t)} · ${t.done}/${t.total}</p>
- <progress value="${t.done}" max="${t.total}"></progress>
- ${t.ready ? "<label>" + tick("ready." + m) + " Base ready · " + esc(label(t.base)) + "</label>" : ""}
+  const waitN = waiting.reduce((n, w) => n + w.n, 0);
+  const [tone, status] = complete
+    ? ["done", "Complete"]
+    : expired
+      ? ["warn", "Timer expired"]
+      : issues.length
+        ? ["warn", issues[0]]
+        : runs.length
+          ? [
+              "ok",
+              (fresh ? "First zap " + when(r.first) + " · " : "") +
+                (waitN ? "Planned eggs done " : "Done ") +
+                when(r.last),
+            ]
+          : waitN
+            ? ["wait", "Waiting for " + plural(waitN, "egg")]
+            : ["warn", "Nothing to plan"];
+  return `<article class="plan-card ${tone}" data-target="${m}">
+ <header>${nameCell(m)}<button class="plan-remove" data-action="remove" title="Remove from the plan" aria-label="Remove ${esc(label(m))} from the plan">×</button></header>
+ <p class="plan-meta">${esc(island(t.i))} · ${timerLabel(t)}</p>
+ <div class="plan-progress"><progress value="${t.done}" max="${t.total}" aria-label="Eggs delivered"></progress><span><b>${t.done}</b> / ${t.total}</span></div>
+ <p class="plan-status">${esc(status)}</p>
  ${
-   kind !== "open"
-     ? `<div class="bar"><label>${kind === "first" ? "Actual first zap" : "Event deadline"} <input data-clock type="datetime-local" step="1" value="${localInput(clockValue)}"></label>
- ${fresh ? '<button data-action="start">First zap now</button>' : ""}</div>
- <details><summary>Set time remaining</summary><div class="bar">${["Days", "Hours", "Minutes"].map((unit, j) => `<label>${unit} <input type="number" data-left min="0" max="${[365, 23, 59][j]}" value="0"></label>`).join("")}<button data-action="remaining">Set timer</button></div></details>`
+   issues.length > 1
+     ? `<ul class="plan-issues">${issues
+         .slice(1)
+         .map((a) => `<li>${esc(a)}</li>`)
+         .join("")}</ul>`
      : ""
  }
- ${complete ? "<p>Complete</p>" : end && Number.isFinite(end) ? `<p>${fresh ? "Projected expiry" : "Expires"} ${when(end)} ${fresh ? "" : '<strong data-end="' + end + '">' + left(end - now) + "</strong>"}</p>` : ""}
- ${!complete && !expired && !issues.length ? `<p class="fits">${fresh ? "First zap " + when(r.first) + " · " : ""}Finish ${when(r.last)}${Number.isFinite(end) ? " · " + left(end - r.last) + " spare" : ""}</p>` : ""}
- ${issues.length ? `<details class="warning" open><summary>${r.runs.length ? "Partial plan" : "Unscheduled"} · ${issues.length} checks</summary>${issues.map(esc).join("<br>")}</details>` : ""}
+ ${
+   waiting.length && !complete
+     ? `<p class="plan-waits">${waiting.map((w) => `<span>${esc(w.egg.name)} ×${w.n}</span>`).join("")}</p>`
+     : ""
+ }
+ ${t.ready && !t.done ? `<label class="plan-check">${tick("ready." + m)}${esc(label(t.base))} is ready</label>` : ""}
+ ${
+   !complete && end && Number.isFinite(end)
+     ? `<p class="plan-timer">${fresh ? "Would expire" : "Expires"} ${when(end)}${fresh ? "" : ' <strong data-end="' + end + '">' + left(end - now) + "</strong>"}</p>`
+     : ""
+ }
  ${expired ? '<button data-action="restart">Reset expired attempt</button>' : ""}
- <details><summary>Update eggs · ${t.total - t.done} remaining</summary>
- <p>Saving activates this target and keeps its deliveries separate from the shared egg pool. Removing it from the plan keeps its progress.</p>
+ ${
+   kind !== "open" && !complete
+     ? `<details class="plan-more"><summary>Timer</summary>
+ <label>${kind === "first" ? "Actual first zap" : "Event deadline"} <input data-clock type="datetime-local" step="1" value="${localInput(clockValue)}"></label>
+ ${fresh ? '<button data-action="start">First zap now</button>' : ""}
+ <div class="plan-left">${["Days", "Hours", "Minutes"].map((unit, j) => `<label>${unit} <input type="number" data-left min="0" max="${[365, 23, 59][j]}" value="0"></label>`).join("")}<button data-action="remaining">Set time left</button></div></details>`
+     : ""
+ }
+ <details class="plan-more"><summary>Update eggs · ${t.total - t.done} left</summary>
+ <p>Saving activates this inventory and keeps its eggs apart from the shared egg pool. Removing it from the plan keeps its progress.</p>
  <form>${t.items.map((a) => `<label class="egg-count">${esc(a.egg.name)} <span><input type="number" required min="0" max="${a.qty}" value="${a.delivered}"> / ${a.qty}</span></label>`).join("")}
- <button ${expired ? "disabled" : ""}>Save deliveries</button></form></details>
- <a href="${esc(t.url)}">Wiki inventory</a></article>`;
+ <button ${expired ? "disabled" : ""}>Save eggs</button></form></details>
+ <a class="plan-wiki" href="${esc(t.url)}">Wiki inventory</a></article>`;
+}
+// Structures and timing have defaults, so they sit at the bottom, folded away.
+function planSettings(o, open) {
+  const islands = Object.keys(o.lanes).length,
+    structures = Object.values(o.lanes).reduce((a, b) => a + b, 0);
+  return `<details id="planSettings" class="plan-settings" ${open ? "open" : ""}>
+ <summary>Settings · ${plural(islands, "island")} · ${plural(structures, "structure")} · ${o.gap} min between runs</summary>
+ <h3>Breeding structures</h3>
+ <p>Starts with one structure on each island where you own monsters. Breeding times use the boosts set on each island's page.</p>
+ <div class="bar"><button data-action="all">One on every island</button><button data-action="none">None</button></div>
+ <div class="plan-structures">${breedingIslands
+   .map(
+     (
+       i,
+     ) => `<div class="plan-isle${o.lanes[i] ? " on" : ""}"><label><img src="art/${i}.webp" alt="" loading="lazy">${esc(island(i))}<select data-lane="${i}" aria-label="${esc(island(i))} structures">${[0, 1, 2].map((n) => `<option ${(o.lanes[i] || 0) === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+ ${Array.from({ length: o.lanes[i] || 0 }, (_, j) => `<label class="plan-busy">Structure ${j + 1} busy until <input type="datetime-local" step="1" data-busy="${i}.${j + 1}" value="${localInput(o.busy[i + "." + (j + 1)])}"></label>`).join("")}</div>`,
+   )
+   .join("")}</div>
+ <h3>Timing</h3>
+ <div class="plan-fields">
+  <label>Minutes between runs <input type="number" min="0" max="1440" data-opt="gap" value="${o.gap}"></label>
+  <label>Minutes to spare before a deadline <input type="number" min="0" max="1440" data-opt="buffer" value="${o.buffer}"></label>
+  <label>Offers end <input type="datetime-local" step="1" data-opt="until" value="${localInput(o.until)}"></label>
+ </div>
+ <small>${
+   o.until
+     ? "Every offer is planned to end at this time. Clear it to use the end dates listed on the wiki."
+     : "Leave Offers end empty to use the end dates listed on the wiki (taken as 00:00 UTC that day). Set it if the game shows a different time."
+ }</small>
+</details>`;
 }
 function downloadRuns(runs) {
   const data = [
@@ -213,7 +386,6 @@ function editPlan() {
 function storePlan(o, progress = state.progress) {
   o.start = Date.now();
   validatePlan(o);
-  plannerPage = 0;
   update({ ...state, progress, plan: o });
 }
 function recordInventory(t, values, reset = false) {
@@ -278,6 +450,11 @@ document.addEventListener("submit", (e) => {
     [...e.target.querySelectorAll("input")].map((a) => a.valueAsNumber),
   );
 });
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "pickerSearch") return;
+  pickerQuery = e.target.value;
+  filterPicker();
+});
 document.addEventListener("change", (e) => {
   const el = e.target;
   if (!el.closest("#planner") || el.dataset.key !== undefined) return;
@@ -306,15 +483,19 @@ document.addEventListener("click", (e) => {
   const o = editPlan(),
     t = targetOf(el);
   switch (el.dataset.action) {
-    case "prev":
-      plannerPage--;
+    case "picker":
+      pickerOpen = !pickerOpen;
       return renderPlanner();
-    case "next":
-      plannerPage++;
-      return renderPlanner();
-    case "add":
-      o.ids.push(+$("newTarget").value);
+    case "place":
+      pickerPlace = +el.dataset.place === pickerPlace ? 0 : +el.dataset.place;
+      return filterPicker();
+    case "csv":
+      return downloadRuns(lastRuns);
+    case "toggle": {
+      const m = +el.dataset.m;
+      o.ids = o.ids.includes(m) ? o.ids.filter((a) => a !== m) : [...o.ids, m];
       break;
+    }
     case "active":
       o.ids = [
         ...new Set([

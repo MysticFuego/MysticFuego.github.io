@@ -71,8 +71,13 @@ function validate(s) {
   }
   if (s.plan !== undefined) validatePlan(s.plan);
   if (s.availability) {
-    const { events, checked } = s.availability;
+    const { events, checked, ends = {} } = s.availability;
     if (
+      !ends ||
+      typeof ends !== "object" ||
+      Object.entries(ends).some(
+        ([m, n]) => !monsters[m] || !Number.isSafeInteger(n) || n < 0,
+      ) ||
       !Array.isArray(events) ||
       events.length !== catalog.events.length ||
       !Number.isFinite(Date.parse(checked)) ||
@@ -392,23 +397,36 @@ document.addEventListener("click", async (e) => {
     delete progress[d.auto];
     update({ ...state, progress });
   }
-  if ("refresh" in d && !refreshing) {
-    refreshing = true;
-    b.disabled = true;
-    notice("Checking the wiki…");
-    try {
-      const availability = await fetchAvailability();
-      update({ ...state, availability }, "Availability refreshed.");
-    } catch (error) {
-      notice(
-        "Refresh failed. Keeping the last successful offers. " + error.message,
-      );
-    } finally {
-      refreshing = false;
-      render();
-    }
-  }
+  if ("refresh" in d) refreshOffers();
 });
+// Offers come from the wiki. The planner refreshes them itself once they are
+// six hours old; the Refresh offers buttons do it on demand.
+async function refreshOffers() {
+  if (refreshing) return;
+  refreshing = true;
+  for (const b of document.querySelectorAll("[data-refresh]"))
+    b.disabled = true;
+  notice("Checking the wiki…");
+  try {
+    const availability = await fetchAvailability();
+    update({ ...state, availability }, "Offers refreshed.");
+  } catch (error) {
+    notice(
+      "Refresh failed. Keeping the last successful offers. " + error.message,
+    );
+  } finally {
+    refreshing = false;
+    render();
+  }
+}
+const offersChecked = () =>
+  Date.parse(state.availability?.checked || catalog.checked);
+let autoRefreshed = false;
+function refreshStaleOffers() {
+  if (autoRefreshed || Date.now() - offersChecked() < 6 * 3600000) return;
+  autoRefreshed = true;
+  refreshOffers();
+}
 
 // Island icons in a monster's row open that monster's page.
 function islandButton(i, m, title) {

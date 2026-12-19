@@ -8,6 +8,11 @@ const label = (m) => monsters[m][6] + " " + monsters[m][4];
 const island = (i) => islands[i][2];
 const variants = ["Common", "Rare", "Epic"];
 const noZap = (i) => i === 25 || i === 27;
+// Buying with diamonds counts only when it is the only way to get a monster (a
+// slot whose method is Market). Seasonal Shanty's market takes only diamonds and
+// its Seasonal commons breed there all year, so its market listing is ignored;
+// everywhere else the listing has a coin or relic price.
+const diamondMarkets = new Set([25]);
 const natural = [1, 2, 3, 4, 5, 11, 12, 13, 14, 15];
 // Only existing catalogue slots for the same monster and variant are considered.
 // See the wiki's Teleporting and Gold Island tables for destination exceptions.
@@ -129,10 +134,11 @@ function calculate(p, events) {
     t,
     method,
     limited,
-    market,
+    listed,
     level,
     likes,
   ] of catalog.slots) {
+    const market = listed && !diamondMarkets.has(i);
     const key = m + "." + i,
       owned = !!p["owned." + key],
       s = stats[i];

@@ -91,6 +91,16 @@ assert.equal(availableGroups([shop.slots["321.19"]])[0].market, true);
 assert.equal(availableGroups([shop.slots["16.2"]])[0].breed, false);
 assert.equal(shop.slots["16.2"].eggs, true);
 assert.equal(availableGroups([shop.slots["16.2"]])[0].market, true);
+// Seasonal Shanty sells for diamonds only, and Viveine and Monculus breed there
+// all year: they are bred, not bought.
+for (const key of ["298.25", "303.25"]) {
+  assert.equal(empty.slots[key].market, false);
+  assert.equal(empty.slots[key].direct, "Breed");
+  assert.equal(availableGroups([empty.slots[key]])[0].market, false);
+}
+// Coin and relic market listings still count.
+assert.equal(empty.slots["298.8"].market, false);
+assert.equal(empty.slots["16.2"].market, true);
 for (const { missing } of plant.now) {
   for (const group of availableGroups(missing)) {
     for (const r of group.slots) {

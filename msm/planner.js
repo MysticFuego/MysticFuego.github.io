@@ -82,13 +82,16 @@ function flexMatches(key, row) {
     ids.length === { Double: 2, Triple: 3, Quad: 4 }[count]
   );
 }
-function eggRoutes(egg, x, o) {
-  const mids = egg.m
+const eggMonsters = (egg) =>
+  egg.m
     ? [egg.m]
     : catalog.Monsters.filter((row) => flexMatches(egg.key, row)).map(
         (a) => a[0],
       );
-  return mids
+// A limited egg can be started until its offer ends: the date set in the
+// planner if there is one, otherwise the end the wiki lists for that offer.
+function eggRoutes(egg, x, o, ends = {}) {
+  return eggMonsters(egg)
     .flatMap((m) =>
       (x.groups[m] || [])
         .filter((r) => r.eggs && o.lanes[r.i] && !noZap(r.i))
@@ -96,10 +99,32 @@ function eggRoutes(egg, x, o) {
           let seconds = 0;
           for (const [, n, u] of r.time.matchAll(/(\d+)([dhms])/g))
             seconds += Number(n) * { s: 1, m: 60, h: 3600, d: 86400 }[u];
-          return { m, i: r.i, duration: seconds * 1000, limited: r.limited };
+          return {
+            m,
+            i: r.i,
+            duration: seconds * 1000,
+            limited: r.limited,
+            until: r.limited ? o.until || ends[m] || 0 : Infinity,
+          };
         }),
     )
     .filter((r) => r.duration > 0);
+}
+// Why an egg has no route: its breeding offer is off, it breeds only on islands
+// without a planned structure, or it can't be bred at all.
+function eggBlock(egg, x) {
+  const rows = eggMonsters(egg).flatMap((m) =>
+    (x.groups[m] || []).filter((r) => r.method === "Breed" && !noZap(r.i)),
+  );
+  const open = rows.filter((r) => r.eggs);
+  if (open.length)
+    return { reason: "islands", islands: [...new Set(open.map((r) => r.i))] };
+  if (rows.some((r) => r.limited))
+    return {
+      reason: "offer",
+      islands: [...new Set(rows.filter((r) => r.limited).map((r) => r.i))],
+    };
+  return { reason: "none", islands: [] };
 }
 function cutoff(t, o) {
   const kind = rule(t),
@@ -120,7 +145,7 @@ function fitInventory(jobs, free, o, deadline, hold) {
         const lane = r.i + "." + n,
           start = lanes[lane],
           ready = start + r.duration;
-        if (r.limited && start >= o.until) continue;
+        if (start >= r.until) continue;
         const zap = Math.max(hold, ready);
         if (!best || zap < best.zap || (zap === best.zap && ready < best.ready))
           best = { ...r, lane, start, ready, zap, key: job.key };
@@ -134,7 +159,7 @@ function fitInventory(jobs, free, o, deadline, hold) {
     last = Math.max(...runs.map((a) => a.zap));
   return { runs, lanes, first, last };
 }
-function makeSchedule(x, options, now) {
+function makeSchedule(x, options, now, ends = {}) {
   const o = { ...options, clocks: { ...options.clocks } };
   for (const m of o.ids)
     if (ascensions.includes(m)) o.clocks[m] ||= ascensionEnd(m, now);
@@ -154,15 +179,17 @@ function makeSchedule(x, options, now) {
     const kind = rule(t),
       clock = o.clocks[t.m],
       end = cutoff(t, o);
-    const result = { t, end, kind, issues: [], runs: [] };
+    // issues need the player; waiting eggs can't be bred yet.
+    const result = { t, end, kind, issues: [], waiting: [], runs: [] };
     results.push(result);
     if (t.done === t.total) {
       result.complete = true;
       continue;
     }
     if (kind === "unknown") result.issues.push("No verified timer rule.");
-    if (t.ready && !t.baseReady)
-      result.issues.push("Confirm the base monster is ready.");
+    // Delivered eggs mean the base monster was ready.
+    const baseWait = t.ready && !t.baseReady && !t.done;
+    if (baseWait) result.issues.push("Confirm the base monster is ready.");
     if (kind === "first" && !clock && t.done)
       result.issues.push("Enter the actual first zap time.");
     if (!end)
@@ -186,19 +213,16 @@ function makeSchedule(x, options, now) {
     const jobs = [];
     for (const { egg, qty, delivered } of t.items) {
       if (delivered >= qty) continue;
-      if (!cache.has(egg.key)) cache.set(egg.key, eggRoutes(egg, x, o));
-      const routes = cache
-        .get(egg.key)
-        .filter((r) => !r.limited || o.until > now);
+      if (!cache.has(egg.key)) cache.set(egg.key, eggRoutes(egg, x, o, ends));
+      const routes = cache.get(egg.key).filter((r) => r.until > now);
       if (!routes.length) {
-        result.issues.push(
-          egg.name +
-            " × " +
-            (qty - delivered) +
-            (cache.get(egg.key).length
-              ? " needs a breeding offer cutoff"
-              : " has no available breeding source on selected islands"),
-        );
+        result.waiting.push({
+          egg,
+          n: qty - delivered,
+          ...(cache.get(egg.key).length
+            ? { reason: "end", islands: [] }
+            : eggBlock(egg, x)),
+        });
         continue;
       }
       const length = Math.min(...routes.map((r) => r.duration));
@@ -210,10 +234,12 @@ function makeSchedule(x, options, now) {
           limited: routes.every((r) => r.limited),
         });
     }
-    // Untimed evolutions can make progress while waiting for unavailable rare eggs.
+    // Untimed evolutions can make progress while waiting for unavailable rare
+    // eggs; a timed inventory is only started when every egg can be bred.
     if (
       !jobs.length ||
-      (result.issues.length && (kind !== "open" || (t.ready && !t.baseReady)))
+      baseWait ||
+      (kind !== "open" && (result.issues.length || result.waiting.length))
     )
       continue;
     const fresh = kind === "first" && !clock,
