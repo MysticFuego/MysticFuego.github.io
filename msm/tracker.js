@@ -9,7 +9,6 @@ const storageKey = "msm.collection.v2";
 const sections = [
   "Overview",
   "Available monsters",
-  "Completionist",
   "Costumes",
   "Availability",
   "Inventory planner",
@@ -241,8 +240,10 @@ function options(id, title, items) {
 }
 function navigate(name, i = "", m = "") {
   toggleMenu(false);
-
-  section = name;
+  // Islands are picked from the Overview's island cards: an island page
+  // (Completionist) opens only for an island or a monster.
+  const islands = name === "Completionist" && !i && !m;
+  section = islands ? "Overview" : name;
   page = 0;
   islandGroup = "";
   $("search").value = m ? label(m) : "";
@@ -256,12 +257,16 @@ function navigate(name, i = "", m = "") {
   $("island").value = i ? island(i) : "";
   $("table").scrollTop = 0;
   render();
-  window.scrollTo(0, 0);
+  if (islands) document.querySelector(".island-tools").scrollIntoView();
+  else window.scrollTo(0, 0);
 }
 // On an island's page, clearing filters keeps that island open.
 $("clear").onclick = () =>
   navigate(section, section === "Completionist" ? (pageIsland() ?? "") : "");
 $("filters").oninput = () => {
+  // Choosing "All islands" with no search goes back to the island cards.
+  if (section === "Completionist" && !pageIsland() && !$("search").value.trim())
+    return navigate("Completionist");
   page = 0;
   $("table").scrollTop = 0;
   render();
@@ -421,13 +426,14 @@ document.addEventListener(
   (e) => e.key === "Escape" && closeCombos(),
 );
 
-function availableRows(m, groups) {
+// On an island's page the rows skip the Missing island column: it is that island.
+function availableRows(m, groups, islands = true) {
   return groups
     .map(({ time, market, shop, breed, slots }, index) => {
       return `<tr class="${index === 0 ? "monster-start" : "monster-continued"}">
       ${index === 0 ? `<td class="monster-cell" rowspan="${groups.length}">${nameCell(m)}</td>` : ""}
       <td class="slot-time">${time === "0s" ? "" : esc(time)}</td>
-      <td><div class="slot-icons">${slots.map((r) => islandShortcut(r)).join("")}</div></td>
+      ${islands ? `<td><div class="slot-icons">${slots.map((r) => islandShortcut(r)).join("")}</div></td>` : ""}
       <td class="method-cell">${methodIcon(market)}</td>
       <td class="method-cell">${methodIcon(shop)}</td>
       <td class="method-cell">${breed ? comboCell(slots) : methodIcon(false)}</td>
@@ -437,8 +443,8 @@ function availableRows(m, groups) {
     .join("");
 }
 // One <tbody> per monster so hovering any of its rows also lights the shared monster cell.
-function availableGroup(m, groups) {
-  return `<tbody class="monster-group">${availableRows(m, groups)}</tbody>`;
+function availableGroup(m, groups, islands) {
+  return `<tbody class="monster-group">${availableRows(m, groups, islands)}</tbody>`;
 }
 
 function render() {
@@ -478,19 +484,27 @@ function render() {
       return;
     rows.push(cells);
   }
-  switch (section) {
+  // An island's page can list what is obtainable there now: the Available
+  // monsters table for that one island.
+  const obtainable =
+    section === "Completionist" && iid && islandGroup === "Obtainable";
+  const view = obtainable ? "Available monsters" : section;
+  switch (view) {
     case "Available monsters": {
       headers = [
         "Monster",
         "Time",
-        "Missing island",
+        ...(obtainable ? [] : ["Missing island"]),
         "Market",
         "StarShop",
         "Breeding",
         "Transfer from",
       ];
-      info =
-        "Times include the boosts set on each island's page. Select an island to open it. Transfer from lists the islands where you own the monster and can send it from.";
+      info = obtainable
+        ? "What you can get on " +
+          esc(island(iid)) +
+          " now. Times include the boosts above. Transfer from lists the islands where you own the monster and can send it from."
+        : "Times include the boosts set on each island's page. Select an island to open it. Transfer from lists the islands where you own the monster and can send it from.";
       methods.push("Market", "StarShop", "Breeding", "Transfer");
       byIsland = byVariant = true;
       for (const { m, missing } of x.now) {
@@ -516,7 +530,7 @@ function render() {
               ].join(" "),
             )
             .join(" "),
-          () => availableGroup(m, groups),
+          () => availableGroup(m, groups, !obtainable),
         );
       }
       break;
@@ -920,11 +934,20 @@ function render() {
   const size = 60,
     last = Math.max(0, Math.ceil(rows.length / size) - 1);
   page = Math.min(last, Math.max(0, page));
-  const available = section === "Available monsters";
+  const available = view === "Available monsters";
   $("table").classList.toggle("available", available);
   $("table").innerHTML =
     "<table><thead><tr>" +
-    headers.map((h) => "<th>" + h + "</th>").join("") +
+    headers
+      .map(
+        (h) =>
+          (available && ["Market", "StarShop", "Breeding"].includes(h)
+            ? '<th class="method-cell">'
+            : "<th>") +
+          h +
+          "</th>",
+      )
+      .join("") +
     "</tr></thead>" +
     (available ? "" : "<tbody>") +
     rows

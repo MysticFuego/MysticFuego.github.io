@@ -583,6 +583,7 @@ progress::-moz-progress-bar {
 }
 .island-tools {
   margin-bottom: 17px;
+  scroll-margin-top: 18px;
 }
 .island-tools h2 {
   margin-right: auto;
@@ -768,10 +769,6 @@ progress::-moz-progress-bar {
   margin-right: 10px;
 }
 /* An island's own page: its art, stats by group and boosts, above its table. */
-#dashboard.choosing .hero,
-#dashboard.choosing #totals {
-  display: none;
-}
 .island-hero {
   display: grid;
   grid-template-columns: minmax(240px, 36%) 1fr;
@@ -818,6 +815,12 @@ progress::-moz-progress-bar {
 }
 .back:enabled:hover {
   color: white;
+}
+.island-go[aria-pressed="true"],
+.island-go[aria-pressed="true"]:enabled:hover {
+  background: #2e3d1c;
+  color: var(--lime);
+  box-shadow: inset 0 0 0 2px var(--lime);
 }
 .island-go {
   border: none;
@@ -1428,7 +1431,6 @@ nav [data-go="Available monsters"] {
   background: #474267;
   border-color: var(--lilac);
 }
-.available th:nth-child(n + 4):nth-child(-n + 6),
 .available .method-cell {
   text-align: center;
   width: 1%;

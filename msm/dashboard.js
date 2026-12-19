@@ -1,7 +1,6 @@
 const strokes = {
   Overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   "Available monsters": "M13 2 4 14h7l-1 8 10-13h-8z",
-  Completionist: "M4 6 12 2l8 4v12l-8 4-8-4zM4 6l8 4 8-4M12 10v12",
   Costumes: "M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0z",
   Availability: "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 15h3",
   "Inventory planner": "M8 5H5v16h14V5h-3M9 3h6v4H9zM9 14l2 2 4-5",
@@ -45,11 +44,11 @@ function initShell() {
     names
       .map((n) => `<button data-go="${n}">${glyph(n)}${esc(n)}</button>`)
       .join("");
-  nav.innerHTML = `<h3>Collection</h3>${links(sections.slice(0, 5))}
- <h3>Zapping</h3>${links(sections.slice(5, 9))}
- <h3>Wubbox</h3>${links(sections.slice(9, 11))}
- <h3>Layout</h3>${links(sections.slice(11, 12))}
- <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(12))}</details>`;
+  nav.innerHTML = `<h3>Collection</h3>${links(sections.slice(0, 4))}
+ <h3>Zapping</h3>${links(sections.slice(4, 8))}
+ <h3>Wubbox</h3>${links(sections.slice(8, 10))}
+ <h3>Layout</h3>${links(sections.slice(10, 11))}
+ <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(11))}</details>`;
   $("menu").onclick = () => toggleMenu(true);
   $("shade").onclick = () => toggleMenu(false);
   document.addEventListener("keydown", (e) => {
@@ -144,12 +143,13 @@ function renderIslands() {
   </span>
  </button>
  ${islandLayout === "list" ? `<span>Level & likes <b>${ratio(checked, checks)}</b></span><span>Costumes <b>${ratio(styled, styles)}</b></span>` : ""}
- <button class="island-now" data-go="Available monsters" data-island="${i}" aria-label="${now} obtainable on ${esc(name)}">${glyph("Available monsters")}${now} now</button>
+ <button class="island-now" data-go="Completionist" data-island="${i}" data-group="Obtainable" aria-label="${now} obtainable on ${esc(name)}">${glyph("Available monsters")}${now} now</button>
  </article>`,
       )
       .join("") || "<p>No matching islands.</p>";
 }
-// The island whose page is open: Completionist shows one island at a time.
+// The island whose page is open. Completionist is an island's page, opened
+// from the Overview; with only a monster it lists that monster on every island.
 function pageIsland() {
   if (section !== "Completionist") return undefined;
   return catalog.Islands.find((a) => a[2] === $("island").value)?.[0];
@@ -231,7 +231,7 @@ function renderIslandPage(i) {
    <button class="back" data-go="Completionist">← All islands</button>
    <h2>${esc(name)}</h2>
    <p>${s.owned} of ${s.count} monsters owned · ${pct(s.progress)} complete</p>
-   <button class="island-go" data-go="Available monsters" data-island="${i}">${glyph("Available monsters")}${s.now} obtainable now${glyph("arrow")}</button>
+   <button class="island-go" data-group="Obtainable" aria-pressed="${islandGroup === "Obtainable"}" title="List what you can get here now" ${s.now ? "" : "disabled"}>${glyph("Available monsters")}${s.now} obtainable now</button>
   </div>
  </div>
  <div class="island-stats">${[false, true]
@@ -262,27 +262,29 @@ function renderShell() {
     planning = section === "Inventory planner",
     gridding = section === "Island grid",
     onIsland = pageIsland(),
-    choosing =
-      section === "Completionist" && !onIsland && !$("search").value.trim();
-  $("title").textContent = section;
+    // Island pages belong to the Overview, where their cards are.
+    islandPages = section === "Completionist",
+    title = islandPages ? "My islands" : section;
+  $("title").textContent = title;
   document.title =
-    (onIsland ? island(onIsland) + " · " : "") + section + " · MSM Tracker";
+    (onIsland ? island(onIsland) + " · " : "") + title + " · MSM Tracker";
   for (const b of document.querySelectorAll("nav button"))
-    b.setAttribute("aria-pressed", b.dataset.go === section);
-  if (sections.indexOf(section) >= 12)
+    b.setAttribute(
+      "aria-pressed",
+      b.dataset.go === (islandPages ? "Overview" : section),
+    );
+  if (sections.indexOf(section) >= 11)
     document.querySelector("nav details").open = true;
   for (const id of ["filters", "info", "table", "pages"])
-    $(id).hidden = overview || planning || gridding || choosing;
-  $("dashboard").hidden = !overview && !choosing;
-  $("dashboard").classList.toggle("choosing", choosing);
+    $(id).hidden = overview || planning || gridding;
+  $("dashboard").hidden = !overview;
   $("islandPage").hidden = !onIsland;
   $("planner").hidden = !planning;
   $("grid").hidden = !gridding;
   if (onIsland) renderIslandPage(onIsland);
   if (planning) renderPlanner();
   if (gridding) renderGrid();
-  if (choosing) renderIslands();
-  if (!overview) return planning || gridding || choosing;
+  if (!overview) return planning || gridding;
   const [n, total] = model.totals.Owned;
   $("owned").textContent =
     n.toLocaleString("en-US") +
