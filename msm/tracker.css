@@ -2544,6 +2544,44 @@ button.grid-go:enabled:hover {
 .plan-meta {
   font-size: 13px;
 }
+/* Meta line with the copies stepper on its right. */
+.plan-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.plan-copies {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.plan-copies button {
+  padding: 1px 10px;
+  border: 0;
+  border-radius: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  background: transparent;
+}
+.plan-copies b {
+  min-width: 2.2em;
+  text-align: center;
+  font-size: 13px;
+}
+#planner .plan-copy-note {
+  font-size: 13px;
+}
+.plan-copy-note button {
+  margin-top: 4px;
+  display: block;
+  padding: 5px 12px;
+  background: var(--lime);
+  color: #243512;
+}
 .plan-progress {
   display: flex;
   align-items: center;

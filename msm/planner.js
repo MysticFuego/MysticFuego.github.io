@@ -21,6 +21,8 @@ const structureIslands = catalog.Islands.map((a) => a[0]).filter((i) =>
 );
 const breedingIslands = structureIslands.filter((i) => !noZap(i));
 const maxStructures = (i) => (i === 36 || i === 37 ? 1 : 2);
+// How many of one inventory a plan can hold, counting the one in progress.
+const maxCopies = 20;
 function rule(t) {
   if (zapDays[t.m]) return "first";
   if (t.method === "Ascend") return "month";
@@ -37,11 +39,16 @@ function planOptions(s, x) {
     ids: [],
     clocks: {},
     lanes: Object.fromEntries(islands.map((i) => [i, 1])),
+    copies: {},
     gap: 5,
     buffer: 30,
     until: 0,
     ...plan,
   };
+  // Copies count only for inventories in the plan.
+  o.copies = Object.fromEntries(
+    Object.entries(o.copies).filter(([m]) => o.ids.includes(+m)),
+  );
   // Older saves may hold more structures than an island can have.
   o.lanes = Object.fromEntries(
     Object.entries(o.lanes).map(([i, n]) => [
@@ -68,6 +75,17 @@ function validatePlan(o) {
     [o.clocks, o.lanes].some(
       (a) => typeof a !== "object" || Array.isArray(a),
     ) ||
+    (o.copies !== undefined &&
+      (!o.copies ||
+        typeof o.copies !== "object" ||
+        Array.isArray(o.copies) ||
+        Object.entries(o.copies).some(
+          ([m, n]) =>
+            !catalog.targets.some((t) => String(t[0]) === m) ||
+            !Number.isInteger(n) ||
+            n < 2 ||
+            n > maxCopies,
+        ))) ||
     (o.busy !== undefined &&
       (!o.busy || typeof o.busy !== "object" || Array.isArray(o.busy))) ||
     Object.entries(o.clocks).some(
@@ -185,25 +203,31 @@ function makeSchedule(x, options, now, ends = {}) {
   const targets = o.ids
     .map((m) => x.targets[m])
     .sort((a, b) => rank(a) - rank(b) || cutoff(a, o) - cutoff(b, o));
-  for (const t of targets) {
+  // Plan one copy of an inventory on the structures still free. The first copy
+  // is the one in progress; later copies start empty, each with its own timer.
+  function planCopy(t, copy) {
     const kind = rule(t),
-      clock = o.clocks[t.m],
-      end = cutoff(t, o);
+      clock = copy > 1 && kind === "first" ? 0 : o.clocks[t.m],
+      end = copy > 1 && kind === "first" ? Infinity : cutoff(t, o);
     // issues need the player; waiting eggs can't be bred yet.
-    const result = { t, end, kind, issues: [], waiting: [], runs: [] };
-    results.push(result);
+    const part = { end, issues: [], waiting: [], runs: [] };
     if (t.done === t.total) {
-      result.complete = true;
-      continue;
+      part.complete = true;
+      return part;
     }
-    if (kind === "unknown") result.issues.push("No verified timer rule.");
+    if (kind === "unknown") part.issues.push("No verified timer rule.");
     // Delivered eggs mean the base monster was ready.
     const baseWait = t.ready && !t.baseReady && !t.done;
-    if (baseWait) result.issues.push("Confirm the base monster is ready.");
+    if (baseWait)
+      part.issues.push(
+        copy > 1
+          ? "Confirm a base monster is ready for the next copy."
+          : "Confirm the base monster is ready.",
+      );
     if (kind === "first" && !clock && t.done)
-      result.issues.push("Enter the actual first zap time.");
+      part.issues.push("Enter the actual first zap time.");
     if (!end)
-      result.issues.push(
+      part.issues.push(
         kind === "month"
           ? "Outside the ascension month."
           : "Enter the in-game event deadline.",
@@ -213,20 +237,18 @@ function makeSchedule(x, options, now, ends = {}) {
       end &&
       (!ascensionEnd(t.m, now) || end > ascensionEnd(t.m, now))
     )
-      result.issues.push("Outside the verified ascension window.");
+      part.issues.push("Outside the verified ascension window.");
     if (end && end <= now)
-      result.issues.push(
-        "Expired. Start a new attempt after resetting in-game.",
-      );
+      part.issues.push("Expired. Start a new attempt after resetting in-game.");
     if (kind === "first" && clock > now)
-      result.issues.push("First zap cannot be in the future.");
+      part.issues.push("First zap cannot be in the future.");
     const jobs = [];
     for (const { egg, qty, delivered } of t.items) {
       if (delivered >= qty) continue;
       if (!cache.has(egg.key)) cache.set(egg.key, eggRoutes(egg, x, o, ends));
       const routes = cache.get(egg.key).filter((r) => r.until > now);
       if (!routes.length) {
-        result.waiting.push({
+        part.waiting.push({
           egg,
           n: qty - delivered,
           ...(cache.get(egg.key).length
@@ -249,9 +271,9 @@ function makeSchedule(x, options, now, ends = {}) {
     if (
       !jobs.length ||
       baseWait ||
-      (kind !== "open" && (result.issues.length || result.waiting.length))
+      (kind !== "open" && (part.issues.length || part.waiting.length))
     )
-      continue;
+      return part;
     const fresh = kind === "first" && !clock,
       window = zapDays[t.m] * DAY;
     let best;
@@ -295,16 +317,60 @@ function makeSchedule(x, options, now, ends = {}) {
       }
     }
     if (!best) {
-      result.issues.push(
+      part.issues.push(
         "No safe schedule found. Add structures, free an island, or plan fewer targets.",
       );
-      continue;
+      return part;
     }
     free = best.lanes;
-    result.first = best.first;
-    result.last = best.last;
-    result.end = best.end;
-    result.runs = best.runs.map((r) => ({ ...r, target: t.m }));
+    part.first = best.first;
+    part.last = best.last;
+    part.end = best.end;
+    part.runs = best.runs.map((r) => ({ ...r, target: t.m, copy }));
+    return part;
+  }
+  // Copies of one inventory follow each other; their eggs and issues add up.
+  for (const t of targets) {
+    const copies = o.copies?.[t.m] || 1;
+    const result = {
+      t,
+      copies,
+      kind: rule(t),
+      issues: [],
+      waiting: [],
+      runs: [],
+      togo: t.total - t.done + (copies - 1) * t.total,
+    };
+    results.push(result);
+    for (let copy = 1; copy <= copies; copy++) {
+      const part = planCopy(
+        copy === 1
+          ? t
+          : {
+              ...t,
+              done: 0,
+              items: t.items.map((a) => ({ ...a, delivered: 0 })),
+            },
+        copy,
+      );
+      if (copy === 1) {
+        result.end = part.end;
+        result.filled = Boolean(part.complete);
+      }
+      for (const a of part.issues)
+        if (!result.issues.includes(a)) result.issues.push(a);
+      for (const w of part.waiting) {
+        const same = result.waiting.find((b) => b.egg.key === w.egg.key);
+        if (same) same.n += w.n;
+        else result.waiting.push({ ...w });
+      }
+      if (part.runs.length) {
+        result.first ??= part.first;
+        result.last = part.last;
+        result.runs.push(...part.runs.map((r) => ({ ...r, copies })));
+      }
+    }
+    result.complete = result.filled && copies === 1;
     runs.push(...result.runs);
   }
   return {

@@ -89,6 +89,33 @@ const one = sim([92], { lanes: { 1: 1 } });
 const two = sim([92], { lanes: { 1: 2 } });
 assert.ok(two.results[0].last < one.results[0].last);
 assert.throws(() => validatePlan({ ...o, ids: [99999] }));
+// A second copy starts empty after the first, with its own timer window.
+const single = sim([92]),
+  double = sim([92], { copies: { 92: 2 } });
+assert.equal(double.runs.length, 2 * single.runs.length);
+assert.deepEqual([...new Set(double.runs.map((r) => r.copy))].sort(), [1, 2]);
+assert.equal(double.results.length, 1);
+assert.equal(double.results[0].togo, 2 * x.targets[92].total);
+assert.ok(double.results[0].last > single.results[0].last);
+const busyUntil = {};
+for (const r of [...double.runs].sort((a, b) => a.start - b.start)) {
+  assert.ok(r.start >= (busyUntil[r.lane] || now));
+  busyUntil[r.lane] = r.zap;
+}
+for (const c of [1, 2]) {
+  const zaps = double.runs.filter((r) => r.copy === c).map((r) => r.zap);
+  assert.ok(Math.max(...zaps) - Math.min(...zaps) < zapDays[92] * DAY);
+}
+validatePlan({ ...o, copies: { 92: 3 } });
+assert.throws(() => validatePlan({ ...o, copies: { 92: 1 } }));
+assert.throws(() => validatePlan({ ...o, copies: { 92: 21 } }));
+assert.equal(
+  JSON.stringify(
+    planOptions({ plan: { ...o, ids: [92], copies: { 92: 2, 93: 3 } } }, x)
+      .copies,
+  ),
+  '{"92":2}',
+);
 console.log(
   "Verified",
   all.runs.length,

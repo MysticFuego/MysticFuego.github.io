@@ -34,7 +34,8 @@ function left(ms) {
     "s"
   );
 }
-const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+const plural = (n, word, many = word + "s") =>
+  n + " " + (n === 1 ? word : many);
 // "Brump" for a Common, "Rare Brump" otherwise.
 const shortName = (m) =>
   monsters[m][6] === "Common" ? monsters[m][4] : label(m);
@@ -67,14 +68,18 @@ function renderPlanner() {
   if (pickerOpen === null) pickerOpen = !o.ids.length;
   const waiting = waitingEggs(results),
     waitN = waiting.reduce((n, w) => n + w.n, 0),
-    togo = results.reduce((n, r) => n + r.t.total - r.t.done, 0),
+    togo = results.reduce((n, r) => n + r.togo, 0),
     on = events().filter((e) => e[2]).length;
   box.innerHTML = `
  <div class="plan-summary">
   ${
     o.ids.length
       ? `<div class="plan-stats">
-   ${planStat("Inventories", results.length, results.filter((r) => r.complete).length + " complete")}
+   ${planStat(
+     "Inventories",
+     results.reduce((n, r) => n + r.copies, 0),
+     results.filter((r) => r.complete).length + " complete",
+   )}
    ${planStat("Eggs to go", togo, "across the plan")}
    ${planStat("Breed now", lastRuns.length, lastRuns.length === 1 ? "run planned" : "runs planned", "#caf584")}
    ${planStat("Waiting for offers", waitN, waitN === 1 ? "egg" : "eggs", "#ffc78f")}
@@ -115,8 +120,9 @@ function picker(o) {
       .map(([m]) => {
         const t = model.targets[m],
           on = o.ids.includes(m),
+          copies = on ? o.copies[m] || 1 : 1,
           [, , , icon, title, , variant] = monsters[m];
-        return `<button class="pick${on ? " on" : ""}" data-action="toggle" data-m="${m}" data-find="${esc(label(m).toLowerCase())}" aria-pressed="${on}" title="${on ? "Remove from" : "Add to"} the plan">${image(icon)}<span><b>${esc(title)}</b><small class="${esc(variant)}">${esc(variant)}${t.active ? " · active" : ""}</small></span><span class="pick-count${t.done === t.total ? " done" : ""}">${t.done}/${t.total}</span></button>`;
+        return `<button class="pick${on ? " on" : ""}" data-action="toggle" data-m="${m}" data-find="${esc(label(m).toLowerCase())}" aria-pressed="${on}" title="${on ? "Remove from" : "Add to"} the plan">${image(icon)}<span><b>${esc(title)}</b><small class="${esc(variant)}">${esc(variant)}${t.active ? " · active" : ""}${copies > 1 ? " · ×" + copies : ""}</small></span><span class="pick-count${t.done === t.total ? " done" : ""}">${t.done}/${t.total}</span></button>`;
       })
       .join("");
     return `<div class="pick-group" data-place="${place}"><h3><img src="art/${place}.webp" alt="">${name}</h3><div class="pick-grid">${tiles}</div></div>`;
@@ -180,7 +186,7 @@ function breedNow(runs, stale, start, waitN) {
   <time>${j ? "" : "<b>Next</b> "}${when(r.start)}</time>
   ${nameCell(r.m)}
   <span class="run-when">Ready ${when(r.ready)}${r.zap > r.ready ? " · zap " + when(r.zap) : ""}${r.limited ? " · on offer" : ""}</span>
-  <span class="run-for">For ${esc(shortName(r.target))}${typeof r.key === "string" ? " · " + esc(r.key) : ""}</span>
+  <span class="run-for">For ${esc(shortName(r.target))}${r.copies > 1 ? " #" + r.copy : ""}${typeof r.key === "string" ? " · " + esc(r.key) : ""}</span>
  </li>`,
    )
    .join("")}</ol></article>`;
@@ -246,11 +252,11 @@ function waitingBlock(list) {
 </section>`;
 }
 function inventoryCard(r, o, now) {
-  const { t, kind, end, issues, waiting, complete, runs } = r,
+  const { t, kind, end, issues, waiting, complete, filled, copies, runs } = r,
     m = t.m,
     clock = o.clocks[m];
   const fresh = kind === "first" && !clock;
-  const expired = !fresh && !complete && end && end <= now;
+  const expired = !fresh && !filled && end && end <= now;
   const clockValue = kind === "month" ? clock || ascensionEnd(m, now) : clock;
   const waitN = waiting.reduce((n, w) => n + w.n, 0);
   const [tone, status] = complete
@@ -262,8 +268,12 @@ function inventoryCard(r, o, now) {
         : runs.length
           ? [
               "ok",
-              (fresh ? "First zap " + when(r.first) + " · " : "") +
-                (waitN ? "Planned eggs done " : "Done ") +
+              (fresh && !filled ? "First zap " + when(r.first) + " · " : "") +
+                (waitN
+                  ? "Planned eggs done "
+                  : copies > 1
+                    ? "All copies done "
+                    : "Done ") +
                 when(r.last),
             ]
           : waitN
@@ -271,9 +281,19 @@ function inventoryCard(r, o, now) {
             : ["warn", "Nothing to plan"];
   return `<article class="plan-card ${tone}" data-target="${m}">
  <header>${nameCell(m)}<button class="plan-remove" data-action="remove" title="Remove from the plan" aria-label="Remove ${esc(label(m))} from the plan">×</button></header>
- <p class="plan-meta">${esc(island(t.i))} · ${timerLabel(t)}</p>
+ <div class="plan-line"><p class="plan-meta">${esc(island(t.i))} · ${timerLabel(t)}</p>
+ <span class="plan-copies" role="group" aria-label="How many ${esc(label(m))} to fill"><button data-action="fewer" aria-label="One fewer" ${copies < 2 ? "disabled" : ""}>−</button><b>×${copies}</b><button data-action="more" aria-label="One more" ${copies >= maxCopies ? "disabled" : ""}>+</button></span></div>
  <div class="plan-progress"><progress value="${t.done}" max="${t.total}" aria-label="Eggs delivered"></progress><span><b>${t.done}</b> / ${t.total}</span></div>
  <p class="plan-status">${esc(status)}</p>
+ ${
+   copies > 1
+     ? `<p class="plan-copy-note">${
+         filled
+           ? `This one is filled; ${plural(copies - 1, "more copy", "more copies")} to go. <button data-action="next">Start the next one</button>`
+           : `The bar is the one in progress; ${copies === 2 ? "the second starts" : `the other ${copies - 1} start`} empty.`
+       }</p>`
+     : ""
+ }
  ${
    issues.length > 1
      ? `<ul class="plan-issues">${issues
@@ -287,9 +307,9 @@ function inventoryCard(r, o, now) {
      ? `<p class="plan-waits">${waiting.map((w) => `<span>${esc(w.egg.name)} ×${w.n}</span>`).join("")}</p>`
      : ""
  }
- ${t.ready && !t.done ? `<label class="plan-check">${tick("ready." + m)}${esc(label(t.base))} is ready</label>` : ""}
+ ${t.ready && (!t.done || copies > 1) ? `<label class="plan-check">${tick("ready." + m)}${esc(label(t.base))} is ready</label>` : ""}
  ${
-   !complete && end && Number.isFinite(end)
+   !filled && end && Number.isFinite(end)
      ? `<p class="plan-timer">${fresh ? "Would expire" : "Expires"} ${when(end)}${fresh ? "" : ' <strong data-end="' + end + '">' + left(end - now) + "</strong>"}</p>`
      : ""
  }
@@ -357,7 +377,7 @@ function downloadRuns(runs) {
       typeof r.key === "string" ? r.key : label(r.key),
       new Date(r.ready).toISOString(),
       new Date(r.zap).toISOString(),
-      label(r.target),
+      label(r.target) + (r.copies > 1 ? " #" + r.copy : ""),
     ]),
   ];
   const a = document.createElement("a");
@@ -387,7 +407,8 @@ function storePlan(o, progress = state.progress) {
   validatePlan(o);
   update({ ...state, progress, plan: o });
 }
-function recordInventory(t, values, reset = false) {
+// next starts the following copy: the filled one's eggs and timer are cleared.
+function recordInventory(t, values, reset = false, next = false) {
   const o = editPlan(),
     p = { ...state.progress },
     now = Date.now();
@@ -422,6 +443,11 @@ function recordInventory(t, values, reset = false) {
     return;
   }
   if (reset) delete o.clocks[t.m];
+  if (next) {
+    const n = (o.copies[t.m] || 1) - 1;
+    if (n > 1) o.copies[t.m] = n;
+    else delete o.copies[t.m];
+  }
   p["active." + t.m] = true;
   p["pinned." + t.m] = true;
   t.items.forEach((a, j) => {
@@ -497,6 +523,7 @@ document.addEventListener("click", (e) => {
     case "toggle": {
       const m = +el.dataset.m;
       o.ids = o.ids.includes(m) ? o.ids.filter((a) => a !== m) : [...o.ids, m];
+      delete o.copies[m];
       break;
     }
     case "active":
@@ -511,9 +538,11 @@ document.addEventListener("click", (e) => {
       break;
     case "clear":
       o.ids = [];
+      o.copies = {};
       break;
     case "remove":
       o.ids = o.ids.filter((m) => m !== t.m);
+      delete o.copies[t.m];
       break;
     case "remaining": {
       const inputs = [...el.closest("details").querySelectorAll("[data-left]")];
@@ -532,6 +561,25 @@ document.addEventListener("click", (e) => {
     case "start":
       o.clocks[t.m] = Date.now();
       break;
+    case "more":
+      o.copies[t.m] = Math.min(maxCopies, (o.copies[t.m] || 1) + 1);
+      break;
+    case "fewer": {
+      const n = (o.copies[t.m] || 1) - 1;
+      if (n > 1) o.copies[t.m] = n;
+      else delete o.copies[t.m];
+      break;
+    }
+    case "next":
+      if (
+        confirm(
+          "Start the next " +
+            label(t.m) +
+            "? This clears the filled one's eggs and timer here.",
+        )
+      )
+        recordInventory(t, [], true, true);
+      return;
     case "restart":
       if (confirm("Clear deliveries and timer for " + label(t.m) + " only?"))
         recordInventory(t, [], true);
