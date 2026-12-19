@@ -117,7 +117,11 @@ nav button,
 nav summary,
 #saves summary,
 #obtain,
+.island-go,
 #totals span,
+.island-stats span,
+.back,
+.island-boosts label,
 .island-tools,
 .finder,
 #layouts,
@@ -402,7 +406,8 @@ footer,
   color: #e4dbfa;
   font-size: 16px;
 }
-#obtain {
+#obtain,
+.island-go {
   background: var(--lime);
   color: #243512;
   border: none;
@@ -412,10 +417,12 @@ footer,
   border-radius: 12px;
   box-shadow: 0 3px 0 #70994e;
 }
-#obtain:hover {
+#obtain:hover,
+.island-go:enabled:hover {
   background: #e2ffa8;
 }
 #obtain svg:first-child,
+.island-go svg:first-child,
 .island-now svg {
   fill: currentColor;
 }
@@ -426,7 +433,8 @@ footer,
   font-size: 13px;
   font-weight: 900;
 }
-#obtain svg:last-child {
+#obtain svg:last-child,
+.island-go svg:last-child {
   margin-left: 4px;
 }
 .ensemble {
@@ -497,7 +505,8 @@ footer,
   gap: 14px;
   margin: 20px 0 32px;
 }
-#totals button {
+#totals button,
+.island-stats button {
   --tone: #b59afa;
   display: grid;
   grid-template-columns: 1fr auto;
@@ -520,29 +529,35 @@ footer,
   --tone: #87e3ad;
 }
 #totals span,
+.island-stats span,
 progress {
   grid-column: 1/-1;
 }
-#totals span {
+#totals span,
+.island-stats span {
   font-size: 14px;
   color: #d4d3e8;
   font-weight: 800;
   gap: 8px;
 }
 #totals svg,
-#totals b {
+#totals b,
+.island-stats b {
   color: var(--tone);
 }
-#totals b {
+#totals b,
+.island-stats b {
   font-size: 13px;
   font-weight: 900;
 }
-#totals strong {
+#totals strong,
+.island-stats strong {
   font-size: 21px;
   font-weight: 950;
   white-space: nowrap;
 }
-#totals small {
+#totals small,
+.island-stats small {
   font-size: 14px;
   font-weight: 700;
 }
@@ -752,6 +767,103 @@ progress::-moz-progress-bar {
   position: static;
   margin-right: 10px;
 }
+/* An island's own page: its art, stats by group and boosts, above its table. */
+#dashboard.choosing .hero,
+#dashboard.choosing #totals {
+  display: none;
+}
+.island-hero {
+  display: grid;
+  grid-template-columns: minmax(240px, 36%) 1fr;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 23px;
+  overflow: hidden;
+}
+.island-hero .scenery {
+  height: auto;
+  min-height: 196px;
+}
+.island-hero .scenery img {
+  inset: 8% 4% 0;
+  width: 92%;
+  height: 92%;
+}
+.island-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: 22px 28px;
+  min-width: 0;
+}
+.island-summary h2 {
+  font-size: clamp(28px, 2.6vw, 40px);
+  letter-spacing: -1.2px;
+}
+.island-summary p {
+  color: var(--sub);
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+.back,
+.back:enabled:hover {
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  gap: 4px;
+  color: var(--sub);
+  font-size: 14px;
+}
+.back:enabled:hover {
+  color: white;
+}
+.island-go {
+  border: none;
+  padding: 10px 16px;
+  font-weight: 950;
+  gap: 7px;
+  border-radius: 12px;
+}
+.island-stats {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.island-stats div {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 12px;
+}
+.island-stats div:empty {
+  display: none;
+}
+.island-stats button[aria-pressed="true"],
+.island-stats button[aria-pressed="true"]:enabled:hover {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 13%, var(--panel));
+  box-shadow: inset 0 0 0 1px var(--tone);
+}
+.island-boosts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  padding: 12px 17px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.island-boosts label {
+  gap: 8px;
+  font-weight: 750;
+  font-size: 15px;
+}
+.island-boosts small {
+  margin-left: auto;
+}
 footer {
   margin-top: 48px;
   font-size: 12px;
@@ -948,17 +1060,22 @@ summary {
   #totals {
     gap: 9px;
   }
-  #totals button {
+  #totals button,
+  .island-stats button {
     padding: 13px 11px;
   }
-  #totals strong {
+  #totals strong,
+  .island-stats strong {
     font-size: 18px;
   }
   #totals small,
-  #totals b {
+  #totals b,
+  .island-stats small,
+  .island-stats b {
     font-size: 12px;
   }
-  #totals span {
+  #totals span,
+  .island-stats span {
     font-size: 13px;
   }
   .hero-copy {
@@ -1002,6 +1119,10 @@ summary {
 @media (max-width: 800px) {
   main {
     padding-inline: 16px;
+  }
+  .island-stats div {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   #totals {
     display: flex;
@@ -1088,6 +1209,32 @@ summary {
   }
 }
 @media (max-width: 640px) {
+  .island-hero {
+    grid-template-columns: 1fr;
+  }
+  .island-hero .scenery {
+    min-height: 150px;
+  }
+  .island-summary {
+    padding: 16px 18px 20px;
+  }
+  .island-stats,
+  .island-stats div {
+    gap: 9px;
+  }
+  .island-stats div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .island-stats div > :last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .island-stats button {
+    padding: 11px 13px;
+    gap: 6px 2px;
+  }
+  .island-boosts small {
+    margin-left: 0;
+  }
   h1 {
     font-size: 20px;
     flex: 1;

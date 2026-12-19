@@ -94,11 +94,11 @@ function renderPlanner() {
  <button data-action="add" ${available.length ? "" : "disabled"}>Add target</button>
  <button data-action="active">Add active targets</button>
  <button data-action="clear">Clear plan</button>
- ${go("Boosts", "Island boosts")} ${go("Availability", "Availability")}
+ ${go("Completionist", "Island boosts")} ${go("Availability", "Availability")}
  </div>
  <p>Times are local and assume successful breeds. Zap as soon as an egg is ready unless the schedule says to hold it.</p>
  <details id="structures" ${(expanded ?? !Object.keys(o.lanes).length) ? "open" : ""}><summary>Islands & structures · ${Object.keys(o.lanes).length} islands · ${Object.values(o.lanes).reduce((a, b) => a + b, 0)} structures</summary>
- <p>Defaults to one structure on islands with owned monsters. Both structures use that island’s boosts.</p>
+ <p>Defaults to one structure on islands with owned monsters. Both structures use the boosts set on that island’s page.</p>
  <div class="bar"><button data-action="all">All islands</button><button data-action="none">None</button></div>
  <div class="lanes">${breedingIslands
    .map(

@@ -2,7 +2,6 @@ const strokes = {
   Overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   "Available monsters": "M13 2 4 14h7l-1 8 10-13h-8z",
   Completionist: "M4 6 12 2l8 4v12l-8 4-8-4zM4 6l8 4 8-4M12 10v12",
-  Boosts: "M4 14 12 6l8 8M4 21l8-8 8 8",
   Costumes: "M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0z",
   Availability: "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 15h3",
   "Inventory planner": "M8 5H5v16h14V5h-3M9 3h6v4H9zM9 14l2 2 4-5",
@@ -46,11 +45,11 @@ function initShell() {
     names
       .map((n) => `<button data-go="${n}">${glyph(n)}${esc(n)}</button>`)
       .join("");
-  nav.innerHTML = `<h3>Collection</h3>${links(sections.slice(0, 6))}
- <h3>Zapping</h3>${links(sections.slice(6, 10))}
- <h3>Wubbox</h3>${links(sections.slice(10, 12))}
- <h3>Layout</h3>${links(sections.slice(12, 13))}
- <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(13))}</details>`;
+  nav.innerHTML = `<h3>Collection</h3>${links(sections.slice(0, 5))}
+ <h3>Zapping</h3>${links(sections.slice(5, 9))}
+ <h3>Wubbox</h3>${links(sections.slice(9, 11))}
+ <h3>Layout</h3>${links(sections.slice(11, 12))}
+ <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(12))}</details>`;
   $("menu").onclick = () => toggleMenu(true);
   $("shade").onclick = () => toggleMenu(false);
   document.addEventListener("keydown", (e) => {
@@ -150,24 +149,140 @@ function renderIslands() {
       )
       .join("") || "<p>No matching islands.</p>";
 }
+// The island whose page is open: Completionist shows one island at a time.
+function pageIsland() {
+  if (section !== "Completionist") return undefined;
+  return catalog.Islands.find((a) => a[2] === $("island").value)?.[0];
+}
+// Collection stats as the game counts them: Seasonal, Dipster and Celestial
+// monsters have their own groups, everything else counts by rarity.
+const slotGroup = (r) =>
+  ({ Seasonal: "Seasonal", Dipster: "Dipsters", Celestial: "Celestials" })[
+    monsters[r.m][5]
+  ] || monsters[r.m][6];
+const inGroup = (r, g) =>
+  g === "Likes" ? r.likes : g === "Max level" ? r.level : slotGroup(r) === g;
+// The stat card picked on an island's page: its rows are the only ones listed.
+let islandGroup = "";
+const groupTones = {
+  Common: "#d4d3e8",
+  Rare: "#77dafe",
+  Epic: "#e7a3ff",
+  Seasonal: "#ffca67",
+  Dipsters: "#87e3ad",
+  Celestials: "#ffd682",
+  Costumes: "#6bd6f7",
+  Likes: "#ff88ae",
+  "Max level": "#caf584",
+};
+function islandStats(i) {
+  const p = state.progress;
+  const groups = new Map(
+    ["Common", "Rare", "Epic", "Seasonal"].map((name) => [
+      name,
+      { name, done: 0, total: 0 },
+    ]),
+  );
+  const tally = (name, done) => {
+    if (!groups.has(name)) groups.set(name, { name, done: 0, total: 0 });
+    groups.get(name).total++;
+    groups.get(name).done += +!!done;
+  };
+  // Likes and Max level come last, in that order, after Costumes.
+  const likes = [],
+    levels = [];
+  for (const r of Object.values(model.slots))
+    if (r.i === i) {
+      tally(slotGroup(r), r.owned);
+      if (r.likes) likes.push(p["likes." + r.key]);
+      if (r.level) levels.push(p["level." + r.key]);
+    }
+  for (const [m, name, , ids] of catalog.CostumeGrid)
+    if (ids.includes(i))
+      tally("Costumes", p["CostumeGrid." + m + "." + name + "." + i]);
+  for (const done of likes) tally("Likes", done);
+  for (const done of levels) tally("Max level", done);
+  return [...groups.values()]
+    .filter((g) => g.total)
+    .map((g) => ({ ...g, tone: groupTones[g.name] || "#b59afa" }));
+}
+const boostNames = ["Enhanced structure", "Island skin", "Titansoul boost"];
+function renderIslandPage(i) {
+  const j = catalog.Islands.findIndex((a) => a[0] === i);
+  const s = model.stats[i],
+    name = island(i);
+  const boosts = (catalog.boosts.find((b) => b[0] === i) || []).slice(1);
+  // Monster groups on the first row; costumes, likes and levels on the second.
+  const stats = islandStats(i),
+    extras = ["Costumes", "Likes", "Max level"];
+  const stat = ({ name: label, done, total, tone }) => {
+    const target =
+      label === "Costumes"
+        ? `data-go="Costumes" data-island="${i}" title="Open ${esc(name)} costumes"`
+        : `data-group="${esc(label)}" aria-pressed="${islandGroup === label}" title="List only ${esc(label)}"`;
+    return `<button style="--tone:${tone}" ${target}><span>${esc(label)}</span>
+ <strong>${done} <small>/ ${total}</small></strong><b>${pct(done / total)}</b>
+ <progress value="${done}" max="${total}" aria-label="${esc(label)}"></progress></button>`;
+  };
+  $("islandPage").innerHTML = `
+ <div class="island-hero" style="--tone:${islandColors[j % 10]}">
+  <span class="scenery"><img src="art/${i}.webp" alt=""></span>
+  <div class="island-summary">
+   <button class="back" data-go="Completionist">← All islands</button>
+   <h2>${esc(name)}</h2>
+   <p>${s.owned} of ${s.count} monsters owned · ${pct(s.progress)} complete</p>
+   <button class="island-go" data-go="Available monsters" data-island="${i}">${glyph("Available monsters")}${s.now} obtainable now${glyph("arrow")}</button>
+  </div>
+ </div>
+ <div class="island-stats">${[false, true]
+   .map(
+     (extra) =>
+       `<div>${stats
+         .filter((g) => extras.includes(g.name) === extra)
+         .map(stat)
+         .join("")}</div>`,
+   )
+   .join("")}</div>
+ ${
+   boosts.some(Boolean)
+     ? `<div class="island-boosts"><strong>Boosts</strong>${boosts
+         .map((ok, b) =>
+           ok
+             ? `<label>${tick("boost." + i + "." + b, true, boostNames[b])}${boostNames[b]}</label>`
+             : "",
+         )
+         .join(
+           "",
+         )}<small>Times below include the boosts you turn on.</small></div>`
+     : ""
+ }`;
+}
 function renderShell() {
   const overview = section === "Overview",
     planning = section === "Inventory planner",
-    gridding = section === "Island grid";
+    gridding = section === "Island grid",
+    onIsland = pageIsland(),
+    choosing =
+      section === "Completionist" && !onIsland && !$("search").value.trim();
   $("title").textContent = section;
-  document.title = section + " · MSM Tracker";
+  document.title =
+    (onIsland ? island(onIsland) + " · " : "") + section + " · MSM Tracker";
   for (const b of document.querySelectorAll("nav button"))
     b.setAttribute("aria-pressed", b.dataset.go === section);
-  if (sections.indexOf(section) >= 13)
+  if (sections.indexOf(section) >= 12)
     document.querySelector("nav details").open = true;
   for (const id of ["filters", "info", "table", "pages"])
-    $(id).hidden = overview || planning || gridding;
-  $("dashboard").hidden = !overview;
+    $(id).hidden = overview || planning || gridding || choosing;
+  $("dashboard").hidden = !overview && !choosing;
+  $("dashboard").classList.toggle("choosing", choosing);
+  $("islandPage").hidden = !onIsland;
   $("planner").hidden = !planning;
   $("grid").hidden = !gridding;
+  if (onIsland) renderIslandPage(onIsland);
   if (planning) renderPlanner();
   if (gridding) renderGrid();
-  if (!overview) return planning || gridding;
+  if (choosing) renderIslands();
+  if (!overview) return planning || gridding || choosing;
   const [n, total] = model.totals.Owned;
   $("owned").textContent =
     n.toLocaleString("en-US") +

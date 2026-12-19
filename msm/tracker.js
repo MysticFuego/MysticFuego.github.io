@@ -10,7 +10,6 @@ const sections = [
   "Overview",
   "Available monsters",
   "Completionist",
-  "Boosts",
   "Costumes",
   "Availability",
   "Inventory planner",
@@ -245,6 +244,7 @@ function navigate(name, i = "", m = "") {
 
   section = name;
   page = 0;
+  islandGroup = "";
   $("search").value = m ? label(m) : "";
   for (const id of ["variant", "status", "method", "island"]) $(id).value = "";
   if (i)
@@ -258,7 +258,9 @@ function navigate(name, i = "", m = "") {
   render();
   window.scrollTo(0, 0);
 }
-$("clear").onclick = () => navigate(section);
+// On an island's page, clearing filters keeps that island open.
+$("clear").onclick = () =>
+  navigate(section, section === "Completionist" ? (pageIsland() ?? "") : "");
 $("filters").oninput = () => {
   page = 0;
   $("table").scrollTop = 0;
@@ -286,6 +288,11 @@ document.addEventListener("click", async (e) => {
   const d = b.dataset;
   if ("combos" in d) return openCombos(b);
   if (d.go) navigate(d.go, d.island, d.mid);
+  if (d.group) {
+    islandGroup = islandGroup === d.group ? "" : d.group;
+    page = 0;
+    render();
+  }
   if (d.page) {
     page += Number(d.page);
     $("table").scrollTop = 0;
@@ -483,8 +490,7 @@ function render() {
         "Transfer from",
       ];
       info =
-        go("Boosts", "Island boosts") +
-        "Times include your boosts. Select an island to open its collection. Transfer from lists the islands where you own the monster and can send it from.";
+        "Times include the boosts set on each island's page. Select an island to open it. Transfer from lists the islands where you own the monster and can send it from.";
       methods.push("Market", "StarShop", "Breeding", "Transfer");
       byIsland = byVariant = true;
       for (const { m, missing } of x.now) {
@@ -534,7 +540,7 @@ function render() {
           ]
         : [
             "Monster",
-            "Island",
+            ...(iid ? [] : ["Island"]),
             "Owned",
             "Obtainable",
             "Time",
@@ -546,10 +552,11 @@ function render() {
           ];
       info = mapping
         ? "Base methods and current acquisition routes."
-        : go("Boosts", "Island boosts") +
-          " Own a monster to track its level, likes and costumes.";
+        : "Own a monster to track its level, likes and costumes.";
       for (const r of Object.values(x.slots)) {
         const { m, i, key, owned, way } = r;
+        if (!mapping && iid && islandGroup && !inGroup(r, islandGroup))
+          continue;
         add(
           m,
           [i],
@@ -558,7 +565,7 @@ function render() {
           r.from + " " + r.time,
           () => [
             nameCell(m),
-            island(i),
+            ...(mapping || !iid ? [island(i)] : []),
             ...(mapping
               ? [
                   [m, i, r.t].join(" / "),
@@ -586,19 +593,6 @@ function render() {
           ],
         );
       }
-      break;
-    case "Boosts":
-      headers = [
-        "Island",
-        "Enhanced structure",
-        "Island skin",
-        "Titansoul boost",
-      ];
-      for (const [i, ...opts] of catalog.boosts)
-        add(null, [i], null, null, "", () => [
-          island(i),
-          ...opts.map((ok, j) => tick(ok && "boost." + i + "." + j)),
-        ]);
       break;
     case "Costumes":
       headers = [
