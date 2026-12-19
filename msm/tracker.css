@@ -2203,7 +2203,6 @@ button.grid-go:enabled:hover {
   margin: 0;
 }
 .plan-summary,
-.picker,
 .plan-block,
 .plan-settings {
   background: var(--panel);
@@ -2278,10 +2277,21 @@ button.grid-go:enabled:hover {
   color: var(--sub);
   font-size: 14px;
 }
-/* Picker: a tile per inventory, grouped by island. */
-.picker {
+/* Inventories: by place, tiles to add above the planned cards. */
+.pick-group {
   display: grid;
-  gap: 14px;
+  gap: 10px;
+}
+.pick-group h3 {
+  margin-bottom: 0;
+}
+.pick-sub {
+  margin: 4px 0 0;
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .picker-bar {
   display: flex;
@@ -2356,11 +2366,6 @@ button.grid-go:enabled:hover {
 }
 .pick-count.done {
   color: var(--lime);
-}
-.pick.on,
-.pick.on:enabled:hover {
-  border-color: var(--lime);
-  background: #2e3d1c;
 }
 .picker-none {
   color: var(--sub);
@@ -2725,7 +2730,6 @@ button.grid-go:enabled:hover {
 }
 @media (max-width: 640px) {
   .plan-summary,
-  .picker,
   .plan-block,
   .plan-settings {
     padding: 12px;

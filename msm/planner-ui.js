@@ -39,7 +39,7 @@ const plural = (n, word, many = word + "s") =>
 // "Brump" for a Common, "Rare Brump" otherwise.
 const shortName = (m) =>
   monsters[m][6] === "Common" ? monsters[m][4] : label(m);
-// Inventories are picked from a grid that opens by itself while the plan is empty.
+// Inventories are added from tiles that show by themselves while the plan is empty.
 let pickerOpen = null,
   pickerQuery = "",
   pickerPlace = 0,
@@ -87,21 +87,14 @@ function renderPlanner() {
       : `<p class="plan-intro">Pick the Wublins, Celestials and Amber vessels you're filling. The planner schedules their eggs on your breeding structures, and lists the ones that aren't on offer yet.</p>`
   }
   <div class="plan-actions">
-   <button class="plan-add" data-action="picker" aria-expanded="${pickerOpen}">${glyph(pickerOpen ? "done" : "plus")}${pickerOpen ? "Done picking" : "Add inventories"}</button>
-   ${o.ids.length ? '<button data-action="clear">Clear plan</button>' : ""}
+   ${o.ids.length ? `<button class="plan-add" data-action="adding">${glyph("plus")}Add inventories</button>` : ""}
    <span class="plan-offers">${plural(on, "offer")} on · checked ${when(offersChecked())}</span>
    ${refreshButton(false)}
   </div>
  </div>
- ${pickerOpen ? picker(o) : ""}
- ${
-   o.ids.length
-     ? breedNow(lastRuns, stale, start, waitN) +
-       (waiting.length ? waitingBlock(waiting) : "") +
-       `<section class="plan-block"><header><h2>Inventories <small>${results.length}</small></h2></header>
- <div class="plan-cards">${results.map((r) => inventoryCard(r, o, now)).join("")}</div></section>`
-     : ""
- }
+ ${o.ids.length ? breedNow(lastRuns, stale, start, waitN) : ""}
+ ${inventories(o, results, now)}
+ ${o.ids.length && waiting.length ? waitingBlock(waiting) : ""}
  ${planSettings(o, settingsOpen)}
  <p class="plan-links"><a href="https://mysingingmonsters.fandom.com/wiki/Zapping">Wiki timer rules</a> · <a href="https://www.msmpokegamer.com/inventory-planner">Planner inspiration</a></p>`;
   filterPicker();
@@ -110,28 +103,43 @@ function renderPlanner() {
 function planStat(name, n, note, tone = "#b59afa") {
   return `<div class="plan-stat" style="--tone:${tone}"><span>${name}</span><b>${n.toLocaleString("en-US")}</b><small>${esc(note)}</small></div>`;
 }
-function picker(o) {
+// Every inventory in one list, by place: the planned ones as cards, and while
+// adding, the rest as tiles above them. Search and the place buttons filter both.
+function inventories(o, results, now) {
   const active = Object.values(model.targets).filter(
     (t) => t.active && !o.ids.includes(t.m),
   ).length;
   const groups = places.map(([place, name]) => {
-    const tiles = catalog.targets
-      .filter((a) => a[1] === place)
-      .map(([m]) => {
-        const t = model.targets[m],
-          on = o.ids.includes(m),
-          copies = on ? o.copies[m] || 1 : 1,
-          [, , , icon, title, , variant] = monsters[m];
-        return `<button class="pick${on ? " on" : ""}" data-action="toggle" data-m="${m}" data-find="${esc(label(m).toLowerCase())}" aria-pressed="${on}" title="${on ? "Remove from" : "Add to"} the plan">${image(icon)}<span><b>${esc(title)}</b><small class="${esc(variant)}">${esc(variant)}${t.active ? " · active" : ""}${copies > 1 ? " · ×" + copies : ""}</small></span><span class="pick-count${t.done === t.total ? " done" : ""}">${t.done}/${t.total}</span></button>`;
-      })
+    const cards = results
+      .filter((r) => r.t.i === place)
+      .map((r) => inventoryCard(r, o, now))
       .join("");
-    return `<div class="pick-group" data-place="${place}"><h3><img src="art/${place}.webp" alt="">${name}</h3><div class="pick-grid">${tiles}</div></div>`;
+    const tiles = pickerOpen
+      ? catalog.targets
+          .filter((a) => a[1] === place && !o.ids.includes(a[0]))
+          .map(([m]) => {
+            const t = model.targets[m],
+              [, , , icon, title, , variant] = monsters[m];
+            return `<button class="pick" data-action="toggle" data-m="${m}" data-find="${esc(label(m).toLowerCase())}" title="Add to the plan">${image(icon)}<span><b>${esc(title)}</b><small class="${esc(variant)}">${esc(variant)}${t.active ? " · active" : ""}</small></span><span class="pick-count${t.done === t.total ? " done" : ""}">${t.done}/${t.total}</span></button>`;
+          })
+          .join("")
+      : "";
+    if (!cards && !tiles) return "";
+    const both = cards && tiles;
+    return `<div class="pick-group" data-place="${place}"><h3><img src="art/${place}.webp" alt="">${name}</h3>
+ ${tiles ? `${both ? '<h4 class="pick-sub">Add to the plan</h4>' : ""}<div class="pick-grid">${tiles}</div>` : ""}
+ ${cards ? `${both ? '<h4 class="pick-sub">In the plan</h4>' : ""}<div class="plan-cards">${cards}</div>` : ""}</div>`;
   });
-  return `<section class="picker">
+  const planned = results.reduce((n, r) => n + r.copies, 0);
+  return `<section class="plan-block plan-inventories">
+ <header><h2>Inventories${planned ? ` <small>${planned}</small>` : ""}</h2>
+  <button class="plan-add" data-action="picker" aria-expanded="${pickerOpen}">${glyph(pickerOpen ? "done" : "plus")}${pickerOpen ? "Done adding" : "Add inventories"}</button>
+  ${o.ids.length ? '<button data-action="clear">Clear plan</button>' : ""}
+ </header>
  <div class="picker-bar">
   <input id="pickerSearch" type="search" placeholder="Search inventories" aria-label="Search inventories" value="${esc(pickerQuery)}">
   <div class="picker-places">${places.map(([place, name]) => `<button data-action="place" data-place="${place}" aria-pressed="false">${name}</button>`).join("")}</div>
-  <button data-action="active" ${active ? "" : "disabled"}>Add active inventories${active ? " (" + active + ")" : ""}</button>
+  ${pickerOpen && active ? `<button data-action="active">Add active inventories (${active})</button>` : ""}
  </div>
  ${groups.join("")}
  <p class="picker-none" hidden>No inventories match.</p>
@@ -143,14 +151,16 @@ function filterPicker() {
   let shown = 0;
   for (const g of document.querySelectorAll(".pick-group")) {
     let any = 0;
-    for (const b of g.querySelectorAll(".pick")) {
+    for (const b of g.querySelectorAll(".pick, .plan-card")) {
       b.hidden = !b.dataset.find.includes(q);
       any += !b.hidden;
     }
     g.hidden = !any || (pickerPlace && +g.dataset.place !== pickerPlace);
     shown += !g.hidden;
   }
-  for (const b of document.querySelectorAll('.picker [data-action="place"]'))
+  for (const b of document.querySelectorAll(
+    '.picker-places [data-action="place"]',
+  ))
     b.setAttribute("aria-pressed", +b.dataset.place === pickerPlace);
   const none = document.querySelector(".picker-none");
   if (none) none.hidden = !!shown;
@@ -279,7 +289,7 @@ function inventoryCard(r, o, now) {
           : waitN
             ? ["wait", "Waiting for " + plural(waitN, "egg")]
             : ["warn", "Nothing to plan"];
-  return `<article class="plan-card ${tone}" data-target="${m}">
+  return `<article class="plan-card ${tone}" data-target="${m}" data-find="${esc(label(m).toLowerCase())}">
  <header>${nameCell(m)}<button class="plan-remove" data-action="remove" title="Remove from the plan" aria-label="Remove ${esc(label(m))} from the plan">×</button></header>
  <div class="plan-line"><p class="plan-meta">${esc(island(t.i))} · ${timerLabel(t)}</p>
  <span class="plan-copies" role="group" aria-label="How many ${esc(label(m))} to fill"><button data-action="fewer" aria-label="One fewer" ${copies < 2 ? "disabled" : ""}>−</button><b>×${copies}</b><button data-action="more" aria-label="One more" ${copies >= maxCopies ? "disabled" : ""}>+</button></span></div>
@@ -515,6 +525,12 @@ document.addEventListener("click", (e) => {
     case "picker":
       pickerOpen = !pickerOpen;
       return renderPlanner();
+    case "adding":
+      pickerOpen = true;
+      renderPlanner();
+      return document
+        .querySelector(".plan-inventories")
+        .scrollIntoView({ block: "start", behavior: "smooth" });
     case "place":
       pickerPlace = +el.dataset.place === pickerPlace ? 0 : +el.dataset.place;
       return filterPicker();
