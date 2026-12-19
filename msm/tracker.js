@@ -311,12 +311,40 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-function islandShortcut(r, transfer = false) {
-  const detail = transfer
-    ? "Transfer from " + r.sources.map(island).join(", ")
-    : r.way + (r.from ? " from " + r.from : "");
-  const title = esc(island(r.i) + " · " + detail);
-  return `<button class="availability-island" data-go="Completionist" data-island="${r.i}" data-mid="${r.m}" title="${title}" aria-label="${title}"><img src="art/${r.i}.webp" alt=""></button>`;
+function islandButton(i, m, title) {
+  title = esc(title);
+  return `<button class="availability-island" data-go="Completionist" data-island="${i}" data-mid="${m}" title="${title}" aria-label="${title}"><img src="art/${i}.webp" alt=""></button>`;
+}
+function islandShortcut(r) {
+  return islandButton(
+    r.i,
+    r.m,
+    island(r.i) + " · " + r.way + (r.from ? " from " + r.from : ""),
+  );
+}
+// The owned islands that can transfer this monster to the row's missing islands. Small
+// island icons mark a source that reaches only some of them.
+function transferCell(slots) {
+  const from = new Map();
+  for (const r of slots)
+    for (const i of r.sources) {
+      if (!from.has(i)) from.set(i, []);
+      from.get(i).push(r.i);
+    }
+  if (!from.size) return methodIcon(false);
+  const total = slots.filter((r) => r.sources.length).length;
+  return [...from]
+    .sort((a, b) => islands[a[0]][1] - islands[b[0]][1])
+    .map(([i, to]) => {
+      const button = islandButton(
+        i,
+        slots[0].m,
+        "Transfer from " + island(i) + " to " + to.map(island).join(", "),
+      );
+      if (to.length === total) return button;
+      return `<span class="transfer-source">${button}<span class="combo-islands" title="${esc("To " + to.map(island).join(", "))}">${to.map((d) => `<img src="art/${d}.webp" alt="${esc(island(d))}">`).join("")}</span></span>`;
+    })
+    .join("");
 }
 function methodIcon(value) {
   const answer = value ? "Yes" : "No";
@@ -386,7 +414,6 @@ document.addEventListener(
 function availableRows(m, groups) {
   return groups
     .map(({ time, market, shop, breed, slots }, index) => {
-      const transfers = slots.filter((r) => r.sources.length);
       return `<tr class="${index === 0 ? "monster-start" : "monster-continued"}">
       ${index === 0 ? `<td class="monster-cell" rowspan="${groups.length}">${nameCell(m)}</td>` : ""}
       <td class="slot-time">${time === "0s" ? "" : esc(time)}</td>
@@ -394,7 +421,7 @@ function availableRows(m, groups) {
       <td class="method-cell">${methodIcon(market)}</td>
       <td class="method-cell">${methodIcon(shop)}</td>
       <td class="method-cell">${breed ? comboCell(slots) : methodIcon(false)}</td>
-      <td><div class="slot-icons">${transfers.map((r) => islandShortcut(r, true)).join("") || methodIcon(false)}</div></td>
+      <td><div class="slot-icons">${transferCell(slots)}</div></td>
     </tr>`;
     })
     .join("");
@@ -450,11 +477,11 @@ function render() {
         "Market",
         "StarShop",
         "Breeding",
-        "Transfer",
+        "Transfer from",
       ];
       info =
         go("Boosts", "Island boosts") +
-        "Times include your boosts. Select an island to open its collection. Transfers require an owned source.";
+        "Times include your boosts. Select an island to open its collection. Transfer from lists the islands where you own the monster and can send it from.";
       methods.push("Market", "StarShop", "Breeding", "Transfer");
       byIsland = byVariant = true;
       for (const { m, missing } of x.now) {

@@ -1317,6 +1317,16 @@ nav [data-go="Available monsters"] {
   height: 24px;
   object-fit: contain;
 }
+.transfer-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.transfer-source .combo-islands::before {
+  content: "→";
+  color: #9d97c4;
+  align-self: center;
+}
 #table.available .monster-group:hover .monster-cell {
   background: #282642;
 }
