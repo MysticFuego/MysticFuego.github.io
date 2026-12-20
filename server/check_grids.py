@@ -30,6 +30,15 @@ const checks = Object.keys(gridIslands).flatMap(island => ["max", "owned", "full
   if (roster.length !== Object.values(s.collection).reduce((n,c) => n+c.others,0))
     throw Error("Wrong roster for " + island);
   const payload = gridPayload(s);
+  if (island === "Amber") {
+    const crucibles = p => p.structures.filter(([name]) => name === "Crucible");
+    if (JSON.stringify(crucibles(payload)) !== '[["Crucible",4,1]]')
+      throw Error("Amber must place one 4x4 Crucible");
+    state.progress["building.26.crucible"] = 0;
+    if (crucibles(gridPayload(gridSettings())).length) throw Error("Crucible disabled");
+    delete state.progress["building.26.crucible"];
+    gridSettings();
+  }
   if (s.budget && payload.catalog && (payload.beds !== s.budget.total - s.budget.used || !payload.beds_are_limit))
     throw Error("Wrong remaining beds on " + island);
   if (!s.budget && "beds" in payload) throw Error("Unexpected beds on " + island);

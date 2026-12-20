@@ -80,8 +80,8 @@ function castleControl(i) {
 // [key, label, footprint, maximum, count already reserved in the island mask]
 function islandBuildings(i) {
   const rows = [];
-  const add = (key, label, size, max = 1, reserved = 0) =>
-    rows.push({ key, label, size, max, reserved });
+  const add = (key, label, size, max = 1, reserved = 0, initial = reserved) =>
+    rows.push({ key, label, size, max, reserved, initial });
   const breeding = structureIslands.includes(i);
   if (breeding) {
     const pair = i === 36 || i === 37;
@@ -92,7 +92,7 @@ function islandBuildings(i) {
       return rows;
     }
   } else if (i === 26) {
-    add("crucible", "Crucible", 4, 1, 1);
+    add("crucible", "Crucible", 4, 1, 0, 1);
     add("nursery", "Nursery", 4, 2, 1);
   } else if (i === 28) {
     add("attune", "Attunement", 4, 1, 1);
@@ -119,7 +119,7 @@ function islandCounts(i) {
   return islandBuildings(i).map(r => ({
     ...r,
     count: r.key === "breed" ? lanes :
-      (state.progress[`building.${i}.${r.key}`] ?? r.reserved),
+      (state.progress[`building.${i}.${r.key}`] ?? r.initial),
   }));
 }
 
