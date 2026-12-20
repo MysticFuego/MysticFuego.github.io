@@ -21,6 +21,13 @@ function localInput(n) {
     .toISOString()
     .slice(0, 19);
 }
+function eventFields(title, deadline) {
+  const local = localInput(deadline);
+  return `<div data-event-fields>
+    <label>${title} <input type="date" data-event-date value="${local.slice(0, 10)}"></label>
+    <label>Local time <input type="time" step="1" required data-event-time value="${local.slice(11) || "11:00"}"></label>
+  </div>`;
+}
 function left(ms) {
   if (ms <= 0) return "Expired";
   return (
@@ -52,6 +59,8 @@ const places = [
 function renderPlanner() {
   const o = planOptions(state, model),
     now = Date.now();
+  // Keep automatic dates out of manual overrides so later waves can refresh.
+  o.clocks = { ...state.availability?.vesselEnds, ...o.clocks };
   const start = o.start && o.start < now ? o.start : now;
   const { results, runs } = makeSchedule(
     model,
@@ -327,7 +336,13 @@ function inventoryCard(r, o, now) {
  ${
    kind !== "open" && !complete
      ? `<details class="plan-more"><summary>Timer</summary>
- <label>${kind === "first" ? "Actual first zap" : "Event deadline"} <input data-clock type="datetime-local" step="1" value="${localInput(clockValue)}"></label>
+ ${kind === "wave" || kind === "unknown"
+   ? eventFields(kind === "wave" ? "Amber wave ends" : "Event deadline", clockValue)
+   : `<label>${kind === "first" ? "Actual first zap" : "Event deadline"} <input data-clock type="datetime-local" step="1" value="${localInput(clockValue)}"></label>`}
+ ${kind === "wave" && clockValue && !state.plan?.clocks?.[m]
+   ? '<small>Date from <a href="https://mysingingmonsters.fandom.com/wiki/Availability#Vessels" target="_blank" rel="noopener">the wiki</a> · Assumes 15:00 UTC. Edit if the game differs.</small>' : ""}
+ ${kind === "wave" && state.plan?.clocks?.[m] && clockValue > now && o.ids.some(id => !o.clocks[id] && rule(model.targets[id]) === "wave")
+   ? '<button data-action="share-wave">Use for other planned Vessels without a deadline</button>' : ""}
  ${fresh ? '<button data-action="start">First zap now</button>' : ""}
  <div class="plan-left">${["Days", "Hours", "Minutes"].map((unit, j) => `<label>${unit} <input type="number" data-left min="0" max="${[365, 23, 59][j]}" value="0"></label>`).join("")}<button data-action="remaining">Set time left</button></div></details>`
      : ""
@@ -358,12 +373,12 @@ function planSettings(o, open) {
  <div class="plan-fields">
   <label>Minutes between runs <input type="number" min="0" max="1440" data-opt="gap" value="${o.gap}"></label>
   <label>Minutes to spare before a deadline <input type="number" min="0" max="1440" data-opt="buffer" value="${o.buffer}"></label>
-  <label>Offers end <input type="datetime-local" step="1" data-opt="until" value="${localInput(o.until)}"></label>
+  ${eventFields("Offers end", o.until)}
  </div>
  <small>${
    o.until
      ? "Every offer is planned to end at this time. Clear it to use the end dates listed on the wiki."
-     : "Leave Offers end empty to use the end dates listed on the wiki (taken as 00:00 UTC that day). Set it if the game shows a different time."
+     : "Leave Offers end empty to use wiki dates at 15:00 UTC. Set it if the game shows a different time."
  }</small>
 </details>`;
 }
@@ -422,6 +437,9 @@ function recordInventory(t, values, reset = false, next = false) {
   const o = editPlan(),
     p = { ...state.progress },
     now = Date.now();
+  // Keep an in-progress inventory tied to its original wave across refreshes.
+  if (!reset && values.some(Boolean) && rule(t) === "wave" && state.availability?.vesselEnds?.[t.m])
+    o.clocks[t.m] ||= state.availability.vesselEnds[t.m];
   const end = cutoff(t, o);
   if (
     !reset &&
@@ -525,7 +543,19 @@ document.addEventListener("change", (e) => {
   const o = editPlan(),
     d = el.dataset;
   if (!el.checkValidity() || (el.type === "number" && !el.value)) return;
-  if (d.opt)
+  const fields = el.closest("[data-event-fields]");
+  if (fields) {
+    const date = fields.querySelector("[data-event-date]").value;
+    const time = fields.querySelector("[data-event-time]").value;
+    if (!date && "eventTime" in d) return;
+    if (date && !time) return;
+    const value = date ? Date.parse(date + "T" + time) : 0;
+    if (!Number.isFinite(value)) return;
+    const target = targetOf(el);
+    if (!target) o.until = value;
+    else if (value) o.clocks[target.m] = value;
+    else delete o.clocks[target.m];
+  } else if (d.opt)
     o[d.opt] = el.type === "number" ? +el.value : Date.parse(el.value) || 0;
   else if ("clock" in d) {
     const t = targetOf(el),
@@ -541,6 +571,12 @@ document.addEventListener("click", (e) => {
   const o = editPlan(),
     t = targetOf(el);
   switch (el.dataset.action) {
+    case "share-wave":
+      if (rule(t) !== "wave" || !(o.clocks[t.m] > Date.now())) return;
+      for (const id of o.ids)
+        if (rule(model.targets[id]) === "wave" && !state.availability?.vesselEnds?.[id])
+          o.clocks[id] ||= o.clocks[t.m];
+      break;
     case "picker":
       pickerOpen = !pickerOpen;
       return renderPlanner();

@@ -83,7 +83,13 @@ async function fetchAvailability() {
     });
   }
   const checked = new Date().toISOString();
-  return { events, checked, ends: await offerEnds(api, names, events) };
+  const [ends, vesselEnds] = await Promise.all([
+    offerEnds(api, names, events),
+    api({ action: "parse", page: "Availability", prop: "wikitext" })
+      .then(data => amberDeadlines(data.parse.wikitext["*"], names, events, Date.parse(checked)))
+      .catch(() => null),
+  ]);
+  return { events, checked, ends, vesselEnds };
 }
 const monthNames = [
   "January",
@@ -101,7 +107,7 @@ const monthNames = [
 ];
 // The promotions running now, from the wiki's Rare, Epic and Seasonal
 // availability tables: From | To | Monster(s) | Occasion, under a year heading.
-// A promotion is taken to end at 00:00 UTC on its "To" day, the earliest it can.
+// Wiki dates omit hours. Use the usual 15:00 UTC reset (11 AM in Bolivia).
 function activePromotions(text, names, now) {
   const rows = [];
   for (const [, year, body] of text.matchAll(
@@ -116,17 +122,30 @@ function activePromotions(text, names, now) {
         return j < 0 ? null : [j, +day];
       });
       if (!from || !to) continue;
-      const start = Date.UTC(+year, from[0], from[1]),
-        end = Date.UTC(+year + (to[0] < from[0]), to[0], to[1]);
+      const start = Date.UTC(+year, from[0], from[1], 15),
+        end = Date.UTC(+year + (to[0] < from[0]), to[0], to[1], 15);
       if (start > now || end <= now) continue;
       const monsters = [...(cells[3] || "").matchAll(/\[\[([^\]|]+)/g)]
         .map(([, link]) =>
           names.get(/^(Rare|Epic) /.test(link) ? link : "Common " + link),
         )
         .filter(Boolean);
-      rows.push({ end, monsters });
+      rows.push({ end, monsters, allAmber: /^All Amber Island Monsters$/i.test(cells[3]) });
     }
   return rows;
+}
+function amberDeadlines(text, names, events, now) {
+  const section = text.split(/^== *Vessels *== *$/m)[1]?.split(/^==[^=\n]/m)[0];
+  if (!section) return null;
+  const rows = activePromotions(section, names, now);
+  const ends = {};
+  for (const [m, method, on] of events) {
+    if (!on || method !== "Vessel" || m === 90) continue;
+    const named = rows.filter(r => r.monsters.includes(m));
+    const matches = named.length ? named : rows.filter(r => r.allAmber);
+    if (matches.length) ends[m] = Math.min(...matches.map(r => r.end));
+  }
+  return ends;
 }
 async function offerEnds(api, names, events) {
   const pages = ["Rare", "Epic", "Seasonal"];

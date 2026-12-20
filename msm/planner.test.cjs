@@ -15,13 +15,39 @@ const {
   MIN,
   rule,
   validatePlan,
+  amberDeadlines,
 } = vm.runInNewContext(
-  ["catalog", "breeding", "model", "deadlines", "planner"]
+  ["catalog", "breeding", "model", "deadlines", "planner", "availability"]
     .map((n) => fs.readFileSync(path.join(__dirname, n + ".js"), "utf8"))
     .join("\n") +
-    "\n;({catalog,calculate,makeSchedule,planOptions,zapDays,breedingIslands,ascensionEnd,DAY,MIN,rule,validatePlan})",
+    "\n;({catalog,calculate,makeSchedule,planOptions,zapDays,breedingIslands,ascensionEnd,DAY,MIN,rule,validatePlan,amberDeadlines})",
 );
 const now = Date.UTC(2026, 11, 18, 16);
+const wiki = `==Vessels==
+===2026===
+|-
+|November 11th
+|December 9th
+|[[Glowl]]<br>[[Tring]]
+|Quintessence
+|-
+|December 9th
+|January 4th (2027)
+|All Amber Island Monsters
+|Amber Reprise
+==Other==
+===2026===
+|-
+|December 1st
+|December 25th
+|[[Glowl]]
+|Unrelated`;
+const wavesAt = time => amberDeadlines(wiki, new Map([["Common Glowl", 1]]),
+  [[1,"Vessel",true],[2,"Vessel",true],[3,"Vessel",false],[90,"Vessel",true],[4,"Breeding",true]], time);
+const change = Date.UTC(2026,11,9,15), end = Date.UTC(2027,0,4,15);
+assert.deepEqual({...wavesAt(change - 1)}, {1: change});
+assert.deepEqual({...wavesAt(change)}, {1: end, 2: end});
+assert.deepEqual({...wavesAt(end)}, {});
 const x = calculate({}, catalog.events),
   o = planOptions({}, x);
 o.lanes = Object.fromEntries(breedingIslands.map((i) => [i, 1]));

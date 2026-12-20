@@ -72,9 +72,11 @@ function validate(s) {
   }
   if (s.plan !== undefined) validatePlan(s.plan);
   if (s.availability) {
-    const { events, checked, ends = {} } = s.availability;
+    const { events, checked, ends = {}, vesselEnds } = s.availability;
     if (
       !ends ||
+      (vesselEnds != null && (typeof vesselEnds !== "object" || Array.isArray(vesselEnds) ||
+        Object.entries(vesselEnds).some(([m,n]) => !monsters[m] || !Number.isSafeInteger(n) || n <= 0 || n > 8640000000000000))) ||
       typeof ends !== "object" ||
       Object.entries(ends).some(
         ([m, n]) => !monsters[m] || !Number.isSafeInteger(n) || n < 0,
@@ -389,6 +391,8 @@ async function refreshOffers() {
   notice("Checking the wiki…");
   try {
     const availability = await fetchAvailability();
+    if (availability.vesselEnds == null)
+      availability.vesselEnds = state.availability?.vesselEnds ?? null;
     update({ ...state, availability }, "Offers refreshed.");
   } catch (error) {
     notice(
@@ -403,7 +407,7 @@ const offersChecked = () =>
   Date.parse(state.availability?.checked || catalog.checked);
 let autoRefreshed = false;
 function refreshStaleOffers() {
-  if (autoRefreshed || Date.now() - offersChecked() < 6 * 3600000) return;
+  if (autoRefreshed || (state.availability?.vesselEnds && Date.now() - offersChecked() < 6 * 3600000)) return;
   autoRefreshed = true;
   refreshOffers();
 }
