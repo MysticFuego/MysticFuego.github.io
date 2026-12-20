@@ -38,6 +38,7 @@ function planOptions(s, x) {
   const o = {
     ids: [],
     clocks: {},
+    extra: {},
     lanes: Object.fromEntries(islands.map((i) => [i, 1])),
     copies: {},
     gap: 5,
@@ -57,6 +58,28 @@ function planOptions(s, x) {
     ]),
   );
   return o;
+}
+function validCopyKey(key) {
+  const [id, copy] = key.split(".").map(Number);
+  return key === id + "." + copy && Number.isInteger(copy) && copy >= 2 &&
+    copy <= maxCopies && catalog.targets.some(([m]) => m === id);
+}
+function validExtra([key, data]) {
+  if (!validCopyKey(key) || !data || typeof data !== "object" || Array.isArray(data) ||
+      (data.ready !== undefined && typeof data.ready !== "boolean")) return false;
+  const counts = data.counts ?? {};
+  return typeof counts === "object" && !Array.isArray(counts) &&
+    Object.entries(counts).every(([egg, n]) => Number.isInteger(n) && n >= 0 &&
+      catalog.requirements.some(([m, k, qty]) => m === parseInt(key, 10) && String(k) === egg && n <= qty));
+}
+function inventoryCopy(t, o, copy = 1) {
+  if (copy === 1) return { ...t, copy, clockKey: t.m };
+  const id = t.m + "." + copy;
+  const data = o.extra?.[id];
+  const items = t.items.map(a => ({ ...a, delivered: data?.counts?.[a.egg.key] ?? 0 }));
+  return { ...t, copy, id, items, baseReady: !!data?.ready,
+    clockKey: rule(t) === "first" ? id : t.m,
+    done: items.reduce((sum, a) => sum + a.delivered, 0) };
 }
 function validatePlan(o) {
   const date = (n) => Number.isSafeInteger(n) && n >= 0 && n < 8640000000000000;
@@ -88,8 +111,10 @@ function validatePlan(o) {
         ))) ||
     (o.busy !== undefined &&
       (!o.busy || typeof o.busy !== "object" || Array.isArray(o.busy))) ||
+    (o.extra !== undefined && (!o.extra || typeof o.extra !== "object" ||
+      Array.isArray(o.extra) || !Object.entries(o.extra).every(validExtra))) ||
     Object.entries(o.clocks).some(
-      ([m, n]) => !catalog.targets.some((t) => String(t[0]) === m) || !date(n),
+      ([m, n]) => (!catalog.targets.some((t) => String(t[0]) === m) && !validCopyKey(m)) || !date(n),
     ) ||
     Object.entries(o.lanes).some(
       ([i, n]) =>
@@ -157,7 +182,7 @@ function eggBlock(egg, x) {
 }
 function cutoff(t, o) {
   const kind = rule(t),
-    value = o.clocks[t.m];
+    value = o.clocks[t.clockKey ?? t.m];
   if (kind === "open") return Infinity;
   if (kind === "first") return value ? value + zapDays[t.m] * DAY : Infinity;
   return value || 0;
@@ -188,6 +213,45 @@ function fitInventory(jobs, free, o, deadline, hold) {
     last = Math.max(...runs.map((a) => a.zap));
   return { runs, lanes, first, last };
 }
+// Alternate interchangeable eggs between copies without moving any breeding
+// slot. Keep the original assignments if that would shorten a timer too far.
+function shareRuns(parts, o) {
+  const groups = new Map();
+  for (const part of parts) {
+    if (part.copies < 2 || !part.runs.length) continue;
+    const key = part.t.m + ":" + cutoff(part.t, o);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(part);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const queues = new Map(), assigned = group.map(() => []);
+    group.forEach((part, index) => {
+      for (const run of part.runs) {
+        if (!queues.has(run.key)) queues.set(run.key, new Map());
+        const counts = queues.get(run.key);
+        counts.set(index, (counts.get(index) || 0) + 1);
+      }
+    });
+    let cursor = 0;
+    const slots = group.flatMap(p => p.runs).sort((a, b) => a.zap - b.zap);
+    for (const run of slots) {
+      const counts = queues.get(run.key);
+      while (!counts.get(cursor)) cursor = (cursor + 1) % group.length;
+      counts.set(cursor, counts.get(cursor) - 1);
+      assigned[cursor].push({ ...run, copy: group[cursor].t.copy });
+      cursor = (cursor + 1) % group.length;
+    }
+    const proposed = assigned.map((runs, j) => {
+      const part = group[j], first = runs[0].zap, last = runs.at(-1).zap;
+      const end = part.kind === "first" && !o.clocks[part.t.clockKey]
+        ? first + zapDays[part.t.m] * DAY : part.end;
+      return { runs, first, last, end };
+    });
+    if (proposed.every(p => p.last < p.end - o.buffer * MIN))
+      group.forEach((part, j) => Object.assign(part, proposed[j]));
+  }
+}
 function makeSchedule(x, options, now, ends = {}) {
   const o = { ...options, clocks: { ...options.clocks } };
   for (const m of o.ids)
@@ -201,14 +265,14 @@ function makeSchedule(x, options, now, ends = {}) {
   const rank = (t) =>
     cutoff(t, o) === Infinity ? (rule(t) === "first" ? 1 : 2) : 0;
   const targets = o.ids
-    .map((m) => x.targets[m])
+    .flatMap(m => Array.from({ length: o.copies?.[m] || 1 },
+      (_, j) => inventoryCopy(x.targets[m], o, j + 1)))
     .sort((a, b) => rank(a) - rank(b) || cutoff(a, o) - cutoff(b, o));
-  // Plan one copy of an inventory on the structures still free. The first copy
-  // is the one in progress; later copies start empty, each with its own timer.
+  // Copies share breeding lanes, but each competes by its own deadline.
   function planCopy(t, copy) {
     const kind = rule(t),
-      clock = copy > 1 && kind === "first" ? 0 : o.clocks[t.m],
-      end = copy > 1 && kind === "first" ? Infinity : cutoff(t, o);
+      clock = o.clocks[t.clockKey],
+      end = cutoff(t, o);
     // issues need the player; waiting eggs can't be bred yet.
     const part = { end, issues: [], waiting: [], runs: [] };
     if (t.done === t.total) {
@@ -329,50 +393,15 @@ function makeSchedule(x, options, now, ends = {}) {
     part.runs = best.runs.map((r) => ({ ...r, target: t.m, copy }));
     return part;
   }
-  // Copies of one inventory follow each other; their eggs and issues add up.
   for (const t of targets) {
     const copies = o.copies?.[t.m] || 1;
-    const result = {
-      t,
-      copies,
-      kind: rule(t),
-      issues: [],
-      waiting: [],
-      runs: [],
-      togo: t.total - t.done + (copies - 1) * t.total,
-    };
-    results.push(result);
-    for (let copy = 1; copy <= copies; copy++) {
-      const part = planCopy(
-        copy === 1
-          ? t
-          : {
-              ...t,
-              done: 0,
-              items: t.items.map((a) => ({ ...a, delivered: 0 })),
-            },
-        copy,
-      );
-      if (copy === 1) {
-        result.end = part.end;
-        result.filled = Boolean(part.complete);
-      }
-      for (const a of part.issues)
-        if (!result.issues.includes(a)) result.issues.push(a);
-      for (const w of part.waiting) {
-        const same = result.waiting.find((b) => b.egg.key === w.egg.key);
-        if (same) same.n += w.n;
-        else result.waiting.push({ ...w });
-      }
-      if (part.runs.length) {
-        result.first ??= part.first;
-        result.last = part.last;
-        result.runs.push(...part.runs.map((r) => ({ ...r, copies })));
-      }
-    }
-    result.complete = result.filled && copies === 1;
-    runs.push(...result.runs);
+    const part = planCopy(t, t.copy);
+    const scheduled = part.runs.map(r => ({ ...r, copies }));
+    results.push({ ...part, t, copies, kind: rule(t), runs: scheduled,
+      togo: t.total - t.done, complete: !!part.complete, filled: !!part.complete });
   }
+  shareRuns(results, o);
+  for (const part of results) runs.push(...part.runs);
   return {
     results,
     runs: runs.sort((a, b) => a.start - b.start || a.zap - b.zap),

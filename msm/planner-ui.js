@@ -84,7 +84,7 @@ function renderPlanner() {
       ? `<div class="plan-stats">
    ${planStat(
      "Inventories",
-     results.reduce((n, r) => n + r.copies, 0),
+     results.length,
      results.filter((r) => r.complete).length + " complete",
    )}
    ${planStat("Eggs to go", togo, "across the plan")}
@@ -119,7 +119,7 @@ function inventories(o, results, now) {
   const groups = places.map(([place, name]) => {
     const cards = results
       .filter((r) => r.t.i === place)
-      .sort((a, b) => inventoryOrder.get(a.t.m) - inventoryOrder.get(b.t.m))
+      .sort((a, b) => inventoryOrder.get(a.t.m) - inventoryOrder.get(b.t.m) || a.t.copy - b.t.copy)
       .map((r) => inventoryCard(r, o, now))
       .join("");
     const tiles = pickerOpen
@@ -138,7 +138,7 @@ function inventories(o, results, now) {
  ${tiles ? `${both ? '<h4 class="pick-sub">Add to the plan</h4>' : ""}<div class="pick-grid">${tiles}</div>` : ""}
  ${cards ? `${both ? '<h4 class="pick-sub">In the plan</h4>' : ""}<div class="plan-cards">${cards}</div>` : ""}</div>`;
   });
-  const planned = results.reduce((n, r) => n + r.copies, 0);
+  const planned = results.length;
   return `<section class="plan-block plan-inventories">
  <header><h2>Inventories${planned ? ` <small>${planned}</small>` : ""}</h2>
   <button class="plan-add" data-action="picker" aria-expanded="${pickerOpen}">${glyph(pickerOpen ? "done" : "plus")}${pickerOpen ? "Done adding" : "Add inventories"}</button>
@@ -221,13 +221,7 @@ function breedNow(runs, stale, start, waitN) {
 </section>`;
 }
 function runDeliveryButton(r) {
-  const t = model.targets[r.target];
-  if (r.copy > 1) {
-    if (r.copy === 2 && t.done === t.total)
-      return `<button class="run-add" data-action="next" data-target="${r.target}">Start next copy</button>`;
-    return '<small class="run-for">Finish the previous copy first</small>';
-  }
-  const name = esc(label(r.m) + " for " + label(r.target));
+  const name = esc(label(r.m) + " for " + label(r.target) + (r.copies > 1 ? " #" + r.copy : ""));
   return `<button type="button" class="run-add" data-action="deliver" data-run="${r.index}" aria-label="Add one ${name} to inventory">+ Add to inventory</button>`;
 }
 function waitingEggs(results) {
@@ -284,7 +278,7 @@ function waitingBlock(list) {
 function inventoryCard(r, o, now) {
   const { t, kind, end, issues, waiting, complete, filled, copies, runs } = r,
     m = t.m,
-    clock = o.clocks[m];
+    clock = o.clocks[t.clockKey];
   const fresh = kind === "first" && !clock;
   const expired = !fresh && !filled && end && end <= now;
   const clockValue = kind === "month" ? clock || ascensionEnd(m, now) : clock;
@@ -301,29 +295,18 @@ function inventoryCard(r, o, now) {
               (fresh && !filled ? "First zap " + when(r.first) + " · " : "") +
                 (waitN
                   ? "Planned eggs done "
-                  : copies > 1
-                    ? "All copies done "
-                    : "Done ") +
+                  : "Done ") +
                 when(r.last),
             ]
           : waitN
             ? ["wait", "Waiting for " + plural(waitN, "egg")]
             : ["warn", "Nothing to plan"];
-  return `<article class="plan-card ${tone}" data-target="${m}" data-find="${esc(label(m).toLowerCase())}">
- <header>${nameCell(m)}<button class="plan-remove" data-action="remove" title="Remove from the plan" aria-label="Remove ${esc(label(m))} from the plan">×</button></header>
+  return `<article class="plan-card ${tone}" data-target="${m}" data-copy="${t.copy}" data-find="${esc(label(m).toLowerCase())}">
+ <header>${nameCell(m)}${copies > 1 ? `<b>#${t.copy}</b>` : ""}${t.copy === 1 ? `<button class="plan-remove" data-action="remove" title="Remove all copies from the plan" aria-label="Remove ${esc(label(m))} from the plan">×</button>` : ""}</header>
  <div class="plan-line"><p class="plan-meta">${esc(island(t.i))} · ${timerLabel(t)}</p>
- <span class="plan-copies" role="group" aria-label="How many ${esc(label(m))} to fill"><button data-action="fewer" aria-label="One fewer" ${copies < 2 ? "disabled" : ""}>−</button><b>×${copies}</b><button data-action="more" aria-label="One more" ${copies >= maxCopies ? "disabled" : ""}>+</button></span></div>
+ ${t.copy === 1 ? `<span class="plan-copies" role="group" aria-label="How many ${esc(label(m))} to fill"><button title="Remove last copy" data-action="fewer" aria-label="One fewer" ${copies < 2 ? "disabled" : ""}>−</button><b>×${copies}</b><button data-action="more" aria-label="One more" ${copies >= maxCopies ? "disabled" : ""}>+</button></span>` : ""}</div>
  <div class="plan-progress"><progress value="${t.done}" max="${t.total}" aria-label="Eggs delivered"></progress><span><b>${t.done}</b> / ${t.total}</span></div>
  <p class="plan-status">${esc(status)}</p>
- ${
-   copies > 1
-     ? `<p class="plan-copy-note">${
-         filled
-           ? `This one is filled; ${plural(copies - 1, "more copy", "more copies")} to go. <button data-action="next">Start the next one</button>`
-           : `The bar is the one in progress; ${copies === 2 ? "the second starts" : `the other ${copies - 1} start`} empty.`
-       }</p>`
-     : ""
- }
  ${
    issues.length > 1
      ? `<ul class="plan-issues">${issues
@@ -337,7 +320,7 @@ function inventoryCard(r, o, now) {
      ? `<p class="plan-waits">${waiting.map((w) => `<span>${esc(w.egg.name)} ×${w.n}</span>`).join("")}</p>`
      : ""
  }
- ${t.ready && (!t.done || copies > 1) ? `<label class="plan-check">${tick("ready." + m)}${esc(label(t.base))} is ready</label>` : ""}
+ ${t.ready && !t.done ? `<label class="plan-check">${t.copy === 1 ? tick("ready." + m) : `<input type="checkbox" data-copy-ready ${t.baseReady ? "checked" : ""}>`}${esc(label(t.base))} is ready</label>` : ""}
  ${
    !filled && end && Number.isFinite(end)
      ? `<p class="plan-timer">${fresh ? "Would expire" : "Expires"} ${when(end)}${fresh ? "" : ' <strong data-end="' + end + '">' + left(end - now) + "</strong>"}</p>`
@@ -444,21 +427,20 @@ function storePlan(o, progress = state.progress, message) {
   validatePlan(o);
   update({ ...state, progress, plan: o }, message);
 }
-// next starts the following copy: the filled one's eggs and timer are cleared.
-function recordInventory(t, values, reset = false, next = false, message) {
+function recordInventory(t, values, reset = false, message) {
   const o = editPlan(),
     p = { ...state.progress },
     now = Date.now();
   // Keep an in-progress inventory tied to its original wave across refreshes.
   if (!reset && values.some(Boolean) && rule(t) === "wave" && state.availability?.vesselEnds?.[t.m])
-    o.clocks[t.m] ||= state.availability.vesselEnds[t.m];
+    o.clocks[t.clockKey] ||= state.availability.vesselEnds[t.m];
   const end = cutoff(t, o);
   if (
     !reset &&
     !t.done &&
     values.some(Boolean) &&
     rule(t) === "first" &&
-    !o.clocks[t.m]
+    !o.clocks[t.clockKey]
   ) {
     if (
       !confirm(
@@ -466,27 +448,29 @@ function recordInventory(t, values, reset = false, next = false, message) {
       )
     )
       return;
-    o.clocks[t.m] = now;
+    o.clocks[t.clockKey] = now;
   }
-  if (!reset && rule(t) === "month" && !o.clocks[t.m])
-    o.clocks[t.m] = ascensionEnd(t.m, now);
+  if (!reset && rule(t) === "month" && !o.clocks[t.clockKey])
+    o.clocks[t.clockKey] = ascensionEnd(t.m, now);
   if (
     !reset &&
     values.some(Boolean) &&
-    ((rule(t) === "first" && (!o.clocks[t.m] || o.clocks[t.m] > now)) ||
+    ((rule(t) === "first" && (!o.clocks[t.clockKey] || o.clocks[t.clockKey] > now)) ||
       (rule(t) === "month" &&
-        (!ascensionEnd(t.m, now) || o.clocks[t.m] > ascensionEnd(t.m, now))) ||
+        (!ascensionEnd(t.m, now) || o.clocks[t.clockKey] > ascensionEnd(t.m, now))) ||
       (rule(t) !== "month" && end <= now) ||
-      (rule(t) === "month" && o.clocks[t.m] <= now))
+      (rule(t) === "month" && o.clocks[t.clockKey] <= now))
   ) {
     notice("Check the actual timer before recording deliveries.");
     return;
   }
-  if (reset) delete o.clocks[t.m];
-  if (next) {
-    const n = (o.copies[t.m] || 1) - 1;
-    if (n > 1) o.copies[t.m] = n;
-    else delete o.copies[t.m];
+  if (reset && (rule(t) === "first" || (o.copies[t.m] || 1) === 1))
+    delete o.clocks[t.clockKey];
+  if (t.copy > 1) {
+    const data = o.extra[t.id] ??= {};
+    data.counts = Object.fromEntries(t.items.flatMap((item, j) =>
+      values[j] ? [[item.egg.key, values[j]]] : []));
+    return storePlan(o, p, message);
   }
   p["active." + t.m] = true;
   p["pinned." + t.m] = true;
@@ -505,7 +489,9 @@ function recordInventory(t, values, reset = false, next = false, message) {
   storePlan(o, p, message);
 }
 function targetOf(el) {
-  return model.targets[el.closest("[data-target]")?.dataset.target];
+  const card = el.closest("[data-target]");
+  if (card) return inventoryCopy(model.targets[card.dataset.target], state.plan, +card.dataset.copy);
+
 }
 document.addEventListener("submit", (e) => {
   if (!e.target.closest("#planner")) return;
@@ -556,7 +542,10 @@ document.addEventListener("change", (e) => {
     d = el.dataset;
   if (!el.checkValidity() || (el.type === "number" && !el.value)) return;
   const fields = el.closest("[data-event-fields]");
-  if (fields) {
+  if ("copyReady" in d) {
+    const target = targetOf(el);
+    (o.extra[target.id] ??= {}).ready = el.checked;
+  } else if (fields) {
     const date = fields.querySelector("[data-event-date]").value;
     const time = fields.querySelector("[data-event-time]").value;
     if (!date && "eventTime" in d) return;
@@ -565,15 +554,15 @@ document.addEventListener("change", (e) => {
     if (!Number.isFinite(value)) return;
     const target = targetOf(el);
     if (!target) o.until = value;
-    else if (value) o.clocks[target.m] = value;
-    else delete o.clocks[target.m];
+    else if (value) o.clocks[target.clockKey] = value;
+    else delete o.clocks[target.clockKey];
   } else if (d.opt)
     o[d.opt] = el.type === "number" ? +el.value : Date.parse(el.value) || 0;
   else if ("clock" in d) {
     const t = targetOf(el),
       value = Date.parse(el.value);
-    if (value) o.clocks[t.m] = value;
-    else delete o.clocks[t.m];
+    if (value) o.clocks[t.clockKey] = value;
+    else delete o.clocks[t.clockKey];
   } else return;
   storePlan(o);
 });
@@ -585,19 +574,19 @@ document.addEventListener("click", (e) => {
   switch (el.dataset.action) {
     case "deliver": {
       const run = lastRuns[+el.dataset.run];
-      if (!run || run.copy !== 1 || !o.ids.includes(run.target)) return;
-      const target = model.targets[run.target];
+      if (!run || run.copy > (o.copies[run.target] || 1) || !o.ids.includes(run.target)) return;
+      const target = inventoryCopy(model.targets[run.target], o, run.copy);
       const item = target.items.find(a => a.egg.key === run.key);
       if (!item || item.delivered >= item.qty) return;
       const counts = target.items.map(a => a.delivered + Number(a === item));
-      return recordInventory(target, counts, false, false,
-        `Added ${label(run.m)} to ${label(run.target)} · ${item.delivered + 1}/${item.qty}`);
+      return recordInventory(target, counts, false,
+        `Added ${label(run.m)} to ${label(run.target)}${run.copies > 1 ? " #" + run.copy : ""} · ${item.delivered + 1}/${item.qty}`);
     }
     case "share-wave":
-      if (rule(t) !== "wave" || !(o.clocks[t.m] > Date.now())) return;
+      if (rule(t) !== "wave" || !(o.clocks[t.clockKey] > Date.now())) return;
       for (const id of o.ids)
         if (rule(model.targets[id]) === "wave" && !state.availability?.vesselEnds?.[id])
-          o.clocks[id] ||= o.clocks[t.m];
+          o.clocks[id] ||= o.clocks[t.clockKey];
       break;
     case "picker":
       pickerOpen = !pickerOpen;
@@ -648,33 +637,28 @@ document.addEventListener("click", (e) => {
       const length = rule(t) === "first" ? zapDays[t.m] * DAY : 0;
       if (ms <= 0 || (length && ms > length))
         return notice("Enter a positive duration within the inventory limit.");
-      o.clocks[t.m] = Date.now() + ms - length;
+      o.clocks[t.clockKey] = Date.now() + ms - length;
       break;
     }
     case "start":
-      o.clocks[t.m] = Date.now();
+      o.clocks[t.clockKey] = Date.now();
       break;
     case "more":
       o.copies[t.m] = Math.min(maxCopies, (o.copies[t.m] || 1) + 1);
       break;
     case "fewer": {
       const n = (o.copies[t.m] || 1) - 1;
+      const id = t.m + "." + (n + 1);
+      if ((o.extra[id] || o.clocks[id]) &&
+          !confirm("Delete progress for " + label(t.m) + " #" + (n + 1) + "?")) return;
+      delete o.extra[id];
+      delete o.clocks[id];
       if (n > 1) o.copies[t.m] = n;
       else delete o.copies[t.m];
       break;
     }
-    case "next":
-      if (
-        confirm(
-          "Start the next " +
-            label(t.m) +
-            "? This clears the filled one's eggs and timer here.",
-        )
-      )
-        recordInventory(t, [], true, true);
-      return;
     case "restart":
-      if (confirm("Clear deliveries and timer for " + label(t.m) + " only?"))
+      if (confirm("Clear deliveries and timer for " + label(t.m) + " #" + t.copy + " only?"))
         recordInventory(t, [], true);
       return;
     case "replan":

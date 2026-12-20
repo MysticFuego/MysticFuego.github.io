@@ -115,14 +115,33 @@ const one = sim([92], { lanes: { 1: 1 } });
 const two = sim([92], { lanes: { 1: 2 } });
 assert.ok(two.results[0].last < one.results[0].last);
 assert.throws(() => validatePlan({ ...o, ids: [99999] }));
-// A second copy starts empty after the first, with its own timer window.
+// Copies can be filled in either order, each with its own timer window.
 const single = sim([92]),
   double = sim([92], { copies: { 92: 2 } });
 assert.equal(double.runs.length, 2 * single.runs.length);
 assert.deepEqual([...new Set(double.runs.map((r) => r.copy))].sort(), [1, 2]);
-assert.equal(double.results.length, 1);
-assert.equal(double.results[0].togo, 2 * x.targets[92].total);
-assert.ok(double.results[0].last > single.results[0].last);
+assert.equal(double.results.length, 2);
+assert.ok(double.results.every(r => r.togo === x.targets[92].total));
+assert.ok(double.results[1].first <= double.results[0].last);
+for (const part of double.results) {
+  for (const item of part.t.items)
+    assert.equal(part.runs.filter(r => r.key === item.egg.key).length, item.qty);
+}
+const parallel = {
+  copies: {92: 2}, clocks: {92: now, "92.2": now - DAY},
+  extra: {"92.2": {counts: {11: 2}}},
+};
+validatePlan({...o, ...parallel});
+const both = sim([92], parallel);
+assert.equal(both.results[0].t.copy, 2);
+assert.equal(both.results[0].t.done, 2);
+assert.equal(both.results[1].t.done, 0);
+assert.equal(both.results[1].end - both.results[0].end, DAY);
+assert.equal(both.runs.length, double.runs.length - 2);
+assert.throws(() => validatePlan({...o, extra: {"92.2": {counts: {11: 999}}}}));
+const expired = sim([92], {...parallel, clocks: {"92.2": now - 3 * DAY}});
+assert.equal(expired.runs.length, single.runs.length);
+assert.ok(expired.runs.every(r => r.copy === 1));
 const busyUntil = {};
 for (const r of [...double.runs].sort((a, b) => a.start - b.start)) {
   assert.ok(r.start >= (busyUntil[r.lane] || now));
