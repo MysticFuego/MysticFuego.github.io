@@ -21,6 +21,24 @@ if (bedBudget(36, "full").used !== 128 || bedBudget(37, "full").used !== 128)
 state.progress["building.36.castle"] = 2;
 if (bedBudget(37, "max").free !== 32) throw Error("Carnival castle tier");
 delete state.progress["building.36.castle"];
+for (const island of ["Bone", "Mirror Bone", "Shadow", "Ethereal", "Sanctum"]) {
+  const [name, income] = island.endsWith("Bone") ? ["Epic Gnarl", 1140] :
+    island === "Shadow" ? ["Rare Pentumbra", 250] : ["Royal Dipsters", 84];
+  if (!gridIslands[island].extras.some(row => row[0] === name && row[2] === income))
+    throw Error("Incorrect rate on " + island);
+}
+const old = gridPreset("Wublin");
+delete old.rateVersion;
+old.extras = old.extras.filter(e => ["Tympa", "Dwumrohl"].includes(e.name));
+old.extras[0].income = 7.5;
+old.extras[1].income = 8.8;
+const custom = JSON.parse(JSON.stringify(old));
+custom.extras[0].income = 5;
+upgradeGridRates("Wublin", custom);
+upgradeGridRates("Wublin", old);
+if (custom.extras[0].income !== 5 || !custom.customRatesKept ||
+    Math.abs(old.extras[0].income - 2 * 0.07204) > 1e-9)
+  throw Error("Wublin rate migration failed");
 for (const [shape, expected] of [["Original","Z13"], ["Oasis","AG17"], ["Mirror Bone","AD14"], ["Gold","Z10"]]) {
   const locks = [{at:"Z10"}];
   shiftGridLocks(shape, locks);
@@ -35,6 +53,11 @@ const checks = Object.keys(gridIslands).flatMap(island => ["max", "owned", "full
   if (roster.length !== Object.values(s.collection).reduce((n,c) => n+c.others,0))
     throw Error("Wrong roster for " + island);
   const payload = gridPayload(s);
+  if (island === "Wublin" && scenario === "full") {
+    const rare = payload.catalog.find(e => e.name === "Rare Tympa");
+    if (rare.max !== 2 || Math.abs(rare.income - 3 * 0.0761) > 1e-9)
+      throw Error("Wublin payouts or remaining copies");
+  }
   for (const row of islandCounts(s.islandId)) {
     const sent = payload.structures.find(([name]) => name === row.label);
     if ((sent?.[2] ?? 0) !== row.count) throw Error(island + " missing " + row.label);

@@ -25,9 +25,8 @@ function gridBudget(s) {
 function gridAdvice(name) {
   const {extras, unit, note} = gridIslands[name];
   const tips = [note];
-  if (extras.length)
-    tips.push(name === "Wublin" ? "Optimize for expected diamonds per collection." :
-      `Rates in ${unit} at level 20 with full happiness.`);
+  if (extras.length && name !== "Wublin")
+    tips.push(`Rates in ${unit} at level 20 with full happiness. Assumes collection before storage fills.`);
   return `<div class="grid-advice">${tips.filter(Boolean).map(t => `<p>${esc(t)}</p>`).join("")}</div>`;
 }
 function gridResult(saved, shape) {
@@ -90,6 +89,7 @@ function gridSave() {
 function gridPreset(name) {
   const {shape, extras} = gridIslands[name];
   return {
+    rateVersion: 2,
     shape,
     scenario: "owned",
     structures: [],
@@ -113,9 +113,31 @@ function gridPreset(name) {
     trioGap: 1,
   };
 }
+// Upgrade untouched lists only. A custom price, cap, ordering or lock can
+// reflect a deliberate choice, including alternate Wublin scoring units.
+function upgradeGridRates(name, settings) {
+  if (settings.rateVersion === 2) return;
+  settings.rateVersion = 2;
+  if (!["Bone", "Mirror Bone", "Ethereal", "Sanctum", "Shadow", "Wublin"].includes(name)) return;
+  const next = gridPreset(name).extras;
+  const previous = next.map(e => ({...e}));
+  if (name === "Wublin") {
+    previous.splice(0, previous.length,
+      {...next[0], income: 7.5}, {...next.find(e => e.name === "Dwumrohl"), income: 8.8});
+  } else if (name === "Shadow") previous.pop();
+  else if (name.endsWith("Bone"))
+    Object.assign(previous.find(e => e.name === "Epic Gnarl"), {name: "Rare Gnarls", income: 946});
+  else previous.find(e => e.name === "Royal Dipsters").income = 82;
+  if (previous.length === settings.extras.length &&
+      previous.every((row, i) => Object.keys(row).every(k => row[k] === settings.extras[i][k])) &&
+      !settings.locked.some(l => l.what === "Rare Gnarls"))
+    settings.extras = next;
+  else settings.customRatesKept = true;
+}
 function gridSettings(name = gridStore.island) {
   if (!Object.hasOwn(gridIslands, name)) name = gridStore.island = "Plant";
   const settings = gridStore.islands[name] ??= gridPreset(name);
+  upgradeGridRates(name, settings);
   const {id, shape, extras} = gridIslands[name];
   settings.shape = shape;
   settings.scenario ??= "owned";
@@ -543,6 +565,7 @@ function gridColors(r) {
 }
 // Extras drawn with a monster portrait: the tracker's art for that name.
 const gridPortraitNames = {
+  "epic gnarl": "epic gnarls",
   "tonal dipsters": "do",
   "elemental dipsters": "aquatic fa",
   "royal dipsters": "king do",
@@ -851,8 +874,8 @@ function gridTiles(r) {
       gridSettings().scenario === "max" ? "Income" : "Extra income",
       gridNum(r.income),
       r.packing_optimal
-        ? "Proven best"
-        : "Best possible " + gridNum(r.income_bound),
+        ? "Optimal for these rates"
+        : "Upper bound " + gridNum(r.income_bound),
     ]);
   else
     tiles.push([
@@ -1033,7 +1056,8 @@ function gridForm(s) {
  <label><input type="radio" name="gridMode" value="fill" data-f="mode"${s.mode === "fill" ? " checked" : ""}>Fill squares</label></div>`}
  ${
    s.mode === "income"
-     ? `<p>Income covers extras only. Each Max limit includes required copies. ${gridIslands[gridStore.island].extras.length ? '<button data-grid="rates">Load recommended rates</button>' : ""}</p>
+     ? `${s.customRatesKept ? '<p>Updated recommendations available. Your saved list and units were kept. Check locks before replacing it.</p>' : ""}
+ <p>Income covers extras only. Each Max limit includes required copies. ${gridIslands[gridStore.island].extras.length ? '<button data-grid="rates">Load recommended rates</button>' : ""}</p>
  ${s.budget ? `<p>${Math.max(0, s.budget.free)} beds available for extras after reserving ${s.budget.used} for monsters.</p>` : ""}
  ${s.extras.map((e, i) => `<div class="grid-extra">
  <div><input data-f="extras.${i}.name" value="${esc(e.name)}" maxlength="30" aria-label="Extra name" placeholder="Monster name">${del("extras", i, e.name)}</div>
@@ -1230,8 +1254,9 @@ function gridLockToggle(i) {
         return;
       }
       case "rates":
-        if (confirm("Replace the extras list with this island?s recommended production rates?")) {
+        if (confirm("Replace the extras list with this island’s recommended production rates?")) {
           s.extras = gridPreset(name).extras;
+          delete s.customRatesKept;
         }
         break;
       case "run":
