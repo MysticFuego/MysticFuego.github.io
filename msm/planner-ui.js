@@ -490,15 +490,34 @@ document.addEventListener("input", (e) => {
   pickerQuery = e.target.value;
   filterPicker();
 });
-// Each island's page sets how many breeding structures the planner uses there.
-document.addEventListener("change", (e) => {
-  const i = e.target.dataset.structures;
-  if (i === undefined) return;
-  const o = editPlan(),
-    n = +e.target.value;
-  if (n) o.lanes[i] = n;
-  else delete o.lanes[i];
-  storePlan(o);
+// Both island views write to the same collection save.
+document.addEventListener("click", e => {
+  const button = e.target.closest("button[data-building]");
+  if (!button) return;
+  const {building, on} = button.dataset;
+  const n = Number(button.value);
+  const host = button.closest("#grid, #islandPage");
+  const before = button.parentElement.querySelector("i")?.getBoundingClientRect().left;
+  if (building === "breed") {
+    const o = editPlan();
+    if (n) o.lanes[on] = n;
+    else delete o.lanes[on];
+    storePlan(o);
+  } else {
+    const progress = {...state.progress, [`building.${on}.${building}`]: n};
+    update({...state, progress});
+  }
+  if (building === "castle") {
+    host.querySelector(`[data-building="castle"][aria-label="${button.getAttribute("aria-label")}"]:enabled`)?.focus({preventScroll:true});
+    return;
+  }
+  const selected = host.querySelector(`[data-building="${building}"][data-on="${on}"][value="${n}"]`);
+  selected?.focus({preventScroll:true});
+  if (selected && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const indicator = selected.parentElement.querySelector("i");
+    const dx = before - indicator.getBoundingClientRect().left;
+    indicator.animate?.([{translate: dx + "px"}, {translate: "0px"}], {duration: 175, easing: "ease-out"});
+  }
 });
 document.addEventListener("change", (e) => {
   const el = e.target;

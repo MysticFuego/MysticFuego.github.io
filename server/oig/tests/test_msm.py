@@ -76,6 +76,15 @@ class MsmTests(unittest.TestCase):
         without = self.solve(catalog=catalog, beds=6, symmetry=False)
         self.assertEqual(with_sym.income, without.income)
 
+    def test_bed_limit_allows_unused_beds_and_bedless_monsters(self):
+        catalog = [{"name": "Big", "size": 2, "income": 10, "beds": 2},
+                   {"name": "Free", "size": 1, "income": 3, "beds": 0, "max": 1}]
+        for beds, used in [(5, 4), (0, 0)]:
+            with self.subTest(beds=beds):
+                layout = self.solve(catalog=catalog, beds=beds, beds_are_limit=True)
+                self.assertEqual(layout.beds_used, used)
+                self.assertEqual(layout.income, used * 5 + 3)
+
     def test_impossible_beds_fail_clearly(self):
         catalog = [{"name": "Big", "size": 2, "income": 10, "beds": 2}]
         with self.assertRaisesRegex(RuntimeError, "beds"):

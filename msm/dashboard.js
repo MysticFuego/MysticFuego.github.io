@@ -3,8 +3,6 @@ const strokes = {
   "Available monsters": "M13 2 4 14h7l-1 8 10-13h-8z",
   Costumes: "M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0z",
   "Inventory planner": "M8 5H5v16h14V5h-3M9 3h6v4H9zM9 14l2 2 4-5",
-  Wubbox: "M5 6h14l2 3v10l-3 2H6l-3-2V9zM12 6V2M8 11v2m8-2v2M9 17h6",
-  "Wubbox sizes": "M3 15 15 3l6 6L9 21zM7 11l3 3m1-7 3 3",
   "Island grid": "M12 2 22 12 12 22 2 12zM7 7l10 10M17 7 7 17",
   bed: "M3 19V6m0 8h18v5m0-5v-2a3 3 0 0 0-3-3h-8v5M7 11h.01",
   pin: "M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11zM12 10h.01",
@@ -40,7 +38,7 @@ function initShell() {
     names
       .map((n) => `<button data-go="${n}">${glyph(n)}${esc(n)}</button>`)
       .join("");
-  nav.innerHTML = links(sections.slice(0, 7));
+  nav.innerHTML = links(sections.slice(0, 5));
   $("menu").onclick = () => toggleMenu(true);
   $("shade").onclick = () => toggleMenu(false);
   document.addEventListener("keydown", (e) => {
@@ -171,7 +169,6 @@ const groupTones = {
   Likes: "#ff88ae",
   "Max level": "#caf584",
   Zapping: "#ffa77d",
-  Wubbox: "#9fb2ff",
 };
 // Stats for one island, or summed over every island when i is left out.
 function islandStats(i) {
@@ -279,9 +276,7 @@ function renderIslandPage(i) {
   const j = catalog.Islands.findIndex((a) => a[0] === i);
   const s = model.stats[i],
     name = island(i);
-  const boosts = (catalog.boosts.find((b) => b[0] === i) || []).slice(1),
-    breeds = structureIslands.includes(i),
-    structures = planOptions(state, model).lanes[i] || 0;
+  const controls = islandControls(i);
   // Each stat filters the list below; Costumes opens this island's costumes.
   const stat = (g) =>
     statRow(
@@ -301,38 +296,8 @@ function renderIslandPage(i) {
   </div>
  </div>
  <div class="stats" style="--tone:${islandColors[j % 10]}">${statPanel(s.progress, islandStats(i), stat)}</div>
- ${
-   breeds || boosts.some(Boolean)
-     ? `<div class="island-boosts"><strong>Breeding</strong>${
-         breeds
-           ? `<label>Structures <select data-structures="${i}" aria-label="Breeding structures on ${esc(name)}">${[
-               0, 1, 2,
-             ]
-               .slice(0, maxStructures(i) + 1)
-               .map(
-                 (n) =>
-                   `<option ${structures === n ? "selected" : ""}>${n}</option>`,
-               )
-               .join("")}</select></label>`
-           : ""
-       }${boosts
-         .map((ok, b) =>
-           ok
-             ? `<label>${tick("boost." + i + "." + b, true, boostNames[b])}${boostNames[b]}</label>`
-             : "",
-         )
-         .join("")}<small>${
-         !breeds
-           ? ""
-           : noZap(i)
-             ? `Eggs can't be zapped from ${esc(name)}, so the inventory planner doesn't use these structures. `
-             : "The inventory planner breeds on these structures. "
-       }Obtainable times include the boosts you turn on.</small></div>`
-     : ""
- }`;
+ ${controls ? `<section class="island-boosts"><strong>Island structures</strong>${controls}</section>` : ""}`;
 }
-// A monster's page: its stats summed over every island it lives on, above a
-// list of those islands.
 function renderMonsterPage(m) {
   const [, , , icon, name, cls, variant] = monsters[m];
   const rows = model.groups[m] || [],
@@ -412,10 +377,10 @@ function renderShell() {
     model.now.length +
     "</b>" +
     glyph("arrow");
-  // Every island's stats added up, plus zapping and Wubbox progress.
+  // Every island's stats added up, plus zapping progress.
   $("totals").innerHTML = statPanel(completion(Object.values(model.stats)), [
     ...islandStats(),
-    ...["Zapping", "Wubbox"].map((name) => ({
+    ...["Zapping"].map((name) => ({
       name,
       done: model.totals[name][0],
       total: model.totals[name][1],

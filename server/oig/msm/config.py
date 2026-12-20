@@ -68,6 +68,7 @@ class Island:
     individuals: dict = field(default_factory=dict)   # ... or just the monsters not in a trio
     excel: str | None = None
     beds: int | None = None
+    beds_are_limit: bool = False  # Upper bound for tracker jobs, exact for legacy layouts.
     catalog: list = field(default_factory=list)
     fill: int = 2
     locked: list = field(default_factory=list)

@@ -11,8 +11,6 @@ const sections = [
   "Available monsters",
   "Costumes",
   "Inventory planner",
-  "Wubbox",
-  "Wubbox sizes",
   "Island grid",
   "Monster-Island",
   "Monsters",
@@ -41,6 +39,12 @@ function validate(s) {
     keys.set("owned." + m + "." + i, true);
     if (level) keys.set("level." + m + "." + i, true);
     if (likes) keys.set("likes." + m + "." + i, true);
+  }
+  for (const [i] of catalog.Islands) {
+    const tiers = castleTiers(i);
+    if (tiers.length) keys.set("building." + i + ".castle", tiers.length - 1);
+    for (const r of islandBuildings(i))
+      if (r.key !== "breed") keys.set(`building.${i}.${r.key}`, r.max);
   }
   for (const [i, ...opts] of catalog.boosts)
     opts.forEach((ok, j) => ok && keys.set("boost." + i + "." + j, true));
@@ -736,32 +740,6 @@ function render() {
           Object.assign(() => costumeTile(c, iid), { m }),
         );
       }
-      break;
-    case "Wubbox":
-      headers = ["Monster", "Wubbox", "Island", "Boxed", "Capacity"];
-      info =
-        go("Wubbox sizes", "View capacities") +
-        " Filled totals are capped per island and rarity.";
-      for (const [m, v, , ids] of catalog.WubboxGrid)
-        for (const i of ids) {
-          const key = x.boxes[m + "." + i];
-          add(m, [i], p[key] ? "Boxed" : "Not boxed", v, "", () => [
-            nameCell(m),
-            v,
-            island(i),
-            tick(key),
-            ratio(...x.capacities[i + "." + v]),
-          ]);
-        }
-      break;
-    case "Wubbox sizes":
-      headers = ["Island", ...variants, "Notes"];
-      for (const [i, name, , , , note] of catalog.WubboxSizes)
-        add(null, [i], null, null, note, () => [
-          name,
-          ...variants.map((v) => ratio(...x.capacities[i + "." + v])),
-          esc(note),
-        ]);
       break;
     case "Monsters":
       headers = [

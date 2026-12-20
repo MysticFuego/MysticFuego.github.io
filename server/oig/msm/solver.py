@@ -207,7 +207,7 @@ def solve(island: Island, *, time_limit: float | None = None, arrange_time_limit
         say(f"arrange found nothing in time; keeping the previous layout | {out.seconds['arrange']:.1f}s")
 
     def side_cap():  # naming / trios: short, but still inside the time limit
-        return SIDE_STEP_MAX if left() is None else min(SIDE_STEP_MAX, left())
+        return None if left() is None else min(SIDE_STEP_MAX, left())
 
     # trios: label groups of 3 close collection monsters (positions never move)
     wanted = {int(s): int(n) for s, n in island.trios.items() if int(n) > 0}
@@ -345,7 +345,8 @@ def _pack(grid, kinds, locks, spots, island, height, time_limit, workers):
 
     if island.income_mode:
         if island.beds is not None:
-            m.Add(sum(k.beds * n[k.name] for k in kinds if k.group == "extra") == int(island.beds))
+            used = sum(k.beds * n[k.name] for k in kinds if k.group == "extra")
+            m.Add(used <= island.beds if island.beds_are_limit else used == island.beds)
         scale = _income_scale([k.income for k in kinds if k.group == "extra"])
         m.Maximize(sum(round(k.income * scale) * n[k.name] for k in kinds if k.group == "extra"))
     else:
@@ -360,7 +361,8 @@ def _pack(grid, kinds, locks, spots, island, height, time_limit, workers):
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         why = f"{island.name}: no layout fits ({solver.StatusName(status)})."
         if island.income_mode and island.beds is not None and status == cp_model.INFEASIBLE:
-            why += (f" Often no mix of extras uses exactly {island.beds} beds and still fits:"
+            rule = "at most" if island.beds_are_limit else "exactly"
+            why += (f" Often no mix of extras uses {rule} {island.beds} beds and still fits:"
                     f" check bed costs, min/max, or free space.")
         raise RuntimeError(why)
 
@@ -452,7 +454,7 @@ def _mirror_step(grid, height, skinds, spools, slocks, structures, axis, spots, 
     for label, pools in stages:
         if not possible(pools):
             continue
-        cap = SYMMETRIC_PASS_MAX if budget_end is None else min(SYMMETRIC_PASS_MAX, share(0.6))
+        cap = None if budget_end is None else min(SYMMETRIC_PASS_MAX, share(0.6))
         m, v = model(pools, True, hint)
         solver, status, secs = _run(m, cap, workers)
         if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -470,7 +472,7 @@ def _mirror_step(grid, height, skinds, spools, slocks, structures, axis, spots, 
         last = i == len(stages) - 1
         m, v = model(pools, False, hint)
         m.Maximize(sum(_mirror_terms(m, v, structures, axis, hint=hint)))
-        cap = share(1.0) if last else (BAND_STAGE_MAX if budget_end is None else min(BAND_STAGE_MAX, share(0.5)))
+        cap = share(1.0) if last else (None if budget_end is None else min(BAND_STAGE_MAX, share(0.5)))
         solver, status, secs = _run(m, cap, workers, on_improve=progress)
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             break
@@ -840,7 +842,7 @@ def _arrange(grid, height, front, skinds, spools, slocks, structures, axis, mirr
     m.Maximize(sum(_preference(by_name[name], height, front, x, y) * var
                    for name, vm in v.items() for (x, y), var in vm.items()))
     _hint(m, v, layout)
-    solver, status, _ = _run(m, limit, workers, gap=gap, patience=ARRANGE_PATIENCE,
+    solver, status, _ = _run(m, limit, workers, gap=gap, patience=None if limit is None else ARRANGE_PATIENCE,
                              min_gain=ARRANGE_MIN_GAIN)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return None
@@ -1152,8 +1154,10 @@ def check(layout: Layout) -> list[str]:
         if not ok:  # 3 squares are connected when at least 2 of the pairs are close
             problems.append(f"trio {t} is not 3 close collection monsters of one size")
     isl = layout.island
-    if isl.income_mode and isl.beds is not None and layout.beds_used != int(isl.beds):
-        problems.append(f"extras use {layout.beds_used} beds, expected exactly {isl.beds}")
+    if isl.income_mode and isl.beds is not None:
+        if layout.beds_used > isl.beds or (not isl.beds_are_limit and layout.beds_used != isl.beds):
+            rule = "at most" if isl.beds_are_limit else "exactly"
+            problems.append(f"extras use {layout.beds_used} beds, expected {rule} {isl.beds}")
     placed = {(p.kind, p.x, p.y) for p in layout.placements}
     for l in layout.island.locks(layout.kinds):
         if (l.kind, l.x, l.y) not in placed:

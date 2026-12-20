@@ -2016,7 +2016,7 @@ button.grid-go:enabled:hover {
 .grid-settings[data-tab="solver"] [data-pane]:not([data-pane="solver"]) {
   display: none;
 }
-.grid-tabs, .grid-picks {
+.grid-tabs {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -2038,7 +2038,7 @@ button.grid-go:enabled:hover {
   background: #443467;
   color: #efe8ff;
 }
-.grid-space, .grid-key, .grid-pick, .grid-zoom {
+.grid-space, .grid-key, .grid-zoom {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2078,22 +2078,6 @@ button.grid-go:enabled:hover {
   background: #63ddc0;
 }
 .grid-key b { color: white; }
-.grid-picks { gap: 12px; }
-.grid-pick {
-  padding: 12px;
-  background: linear-gradient(120deg, #30284d, var(--panel));
-  border: 1px solid #42395e;
-  border-radius: 16px;
-}
-.grid-pick i {
-  display: block;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  background-size: 320px;
-}
-.grid-pick small, .grid-pick strong { display: block; }
-.grid-pick small { color: var(--lilac); }
 .grid-advice { margin-top: 14px; }
 .grid-advice p, .grid-hint {
   font-size: 13px;
@@ -2117,7 +2101,6 @@ button.grid-go:enabled:hover {
   .grid-board { position: static; }
 }
 @media (max-width: 500px) {
-  .grid-picks { grid-auto-flow: row; }
   .grid-view, .grid-settings { padding: 10px; }
   .grid-scene-head h2 { font-size: 20px; }
   .grid-head img { width: 56px; }
@@ -2863,3 +2846,104 @@ button.grid-go:enabled:hover {
     font-size: 12px;
   }
 }
+
+/* Shared island controls */
+.building-controls {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: center;
+  gap: 8px 24px;
+  padding: 8px 0;
+}
+.building-row, .building-boosts, .building-boosts label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.building-row {
+  justify-content: space-between;
+  font-size: 14px;
+}
+.building-controls small { color: var(--sub); font-size: 12px; }
+.building-controls > small, .building-boosts { grid-column: 1 / -1; }
+.building-boosts { gap: 8px 16px; margin-top: 6px; }
+.building-scale {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--steps), 1fr);
+  width: min(100%, calc(34px * var(--steps)));
+  background: #111121;
+  border-radius: 10px;
+  padding: 3px;
+  isolation: isolate;
+}
+.building-scale i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--steps));
+  height: calc(100% - 6px);
+  background: var(--lilac);
+  border-radius: 8px;
+  transform: translateX(calc(100% * var(--pick)));
+  z-index: -1;
+}
+.building-scale button {
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: var(--sub);
+  font-size: 14px;
+}
+.building-scale button[aria-pressed=true] {
+  background: transparent;
+  color: #1c1534;
+  font-weight: 950;
+}
+.grid-scenarios, .grid-footprints, .grid-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.grid-scenarios button {
+  flex: 1 1 170px;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 12px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.grid-scenarios small { color: var(--sub); }
+.grid-scenarios button[aria-pressed=true] {
+  border-color: var(--lilac);
+  background: #352b58;
+  color: #e1d7ff;
+}
+.grid-roster { gap: 4px; max-height: 175px; overflow-y: auto; }
+.grid-roster > span { display: flex; }
+.grid-footprints span {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 5px 8px;
+  color: var(--sub);
+}
+.grid-footprints b { color: #fff; margin-left: 5px; }
+@media(max-width: 620px) {
+  .grid-scenarios button { flex-basis: 100%; grid-template-columns: auto 1fr; align-items: center; }
+  .grid-scenarios small { text-align: right; }
+}
+
+.castle-row {
+  grid-column: 1 / -1;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.castle-row div { display: flex; align-items: center; gap: 8px; }
+.castle-row button { min-width: 34px; padding: 5px 9px; }
+.bed-space { margin-bottom: 8px; }
+.bed-space strong { color: var(--lilac); }
+.grid-extra output { display: block; padding: 6px; font-size: 15px; color: white; }

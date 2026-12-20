@@ -10,16 +10,36 @@ from msm.grid import find_axis
 root = Path(__file__).resolve().parents[1]
 script = """
 const esc = String, glyph = String;
-const checks = Object.keys(gridIslands).map(island => {
+const state = {progress: {}, plan: {lanes: {}}};
+const model = {stats: Object.fromEntries(catalog.Islands.map(([i]) => [i, {owned: 0}]))};
+for (const [m, i] of catalog.slots) {
+  if (!gridMonsterSizes.has(m) || !monsterBeds.has(m)) throw Error("Missing footprint " + m);
+  if (m % 2) state.progress["owned." + m + "." + i] = true;
+}
+if (bedBudget(36, "full").used !== 128 || bedBudget(37, "full").used !== 128)
+  throw Error("Carnival beds must include both modes");
+state.progress["building.36.castle"] = 2;
+if (bedBudget(37, "max").free !== 32) throw Error("Carnival castle tier");
+delete state.progress["building.36.castle"];
+const checks = Object.keys(gridIslands).flatMap(island => ["max", "owned", "full"].map(scenario => {
   gridStore.island = island;
+  gridSettings().scenario = scenario;
   const s = gridSettings();
+  const roster = gridRoster(gridIslands[island].id, scenario);
+  if (scenario === "max" && roster.length) throw Error(island);
+  if (roster.length !== Object.values(s.collection).reduce((n,c) => n+c.others,0))
+    throw Error("Wrong roster for " + island);
+  const payload = gridPayload(s);
+  if (s.budget && payload.catalog && (payload.beds !== s.budget.total - s.budget.used || !payload.beds_are_limit))
+    throw Error("Wrong remaining beds on " + island);
+  if (!s.budget && "beds" in payload) throw Error("Unexpected beds on " + island);
   if (gridProblem(s) || !gridAdvice(island) || !gridScene(island).svg)
     throw Error(island);
   return {island, settings: gridPayload(s), options: gridOptions(s), axis: gridAxisOf(gridMasks[s.shape], s.shape), rows: gridMasks[s.shape]};
-});
+}));
 console.log(JSON.stringify(checks));
 """
-source = "".join((root / "msm" / f).read_text(encoding="utf8") for f in ["grid-data.js", "grid.js"])
+source = "".join((root / "msm" / f).read_text(encoding="utf8") for f in ["catalog.js", "breeding.js", "model.js", "planner.js", "grid-data.js", "grid-island.js", "grid.js"])
 checks = json.loads(subprocess.check_output(["node"], input=("const document = {getElementById: () => ({addEventListener(){}})};" + source + script).encode()))
 assert {x["island"] for x in checks} == set(server.ISLANDS)
 # Reviewed open tiles after reservations. Also pin platform positions, since
@@ -63,10 +83,11 @@ assert sum(row.count(".") for row in server.mask_rows(server.MASKS["Colossingum"
 for check in checks:
     try:
         job = server.prepare(check)
+        assert job.options["time_limit"] is None and job.options["arrange_time_limit"] is None
         assert sum(row.count(".") for row in check["rows"]) == counts[job.mask]
         axis = find_axis(server.load_grid(job.settings["csv"]), job.options["orientation"])
         assert (axis.kind, axis.c) == (check["axis"]["kind"], check["axis"]["c"])
         assert server.mask_rows(server.MASKS[job.mask]) == check["rows"]
     except Exception as exc:
         raise RuntimeError(check["island"]) from exc
-print(len(checks), "island presets passed")
+print(len(checks), "island and mode checks passed")

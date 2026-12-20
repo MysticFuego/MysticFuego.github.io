@@ -16,7 +16,7 @@ Without Docker:  double-click server/start-solver.cmd (Windows), or
 Environment: OIG_PATH (defaults to server/oig with islands.json, CSVs and msm),
 GRID_PORT (8000), GRID_ORIGINS (other sites whose pages may call it, comma
 separated; "null" = pages opened from a file), GRID_WORKERS (solver workers,
-default automatic), GRID_MAX_SECONDS (a job is stopped after this, 3600).
+default automatic). Jobs run until completion or cancellation.
 """
 
 from __future__ import annotations
@@ -49,7 +49,6 @@ PORT = int(os.environ.get("GRID_PORT", "8000"))
 ORIGINS = {o.strip().rstrip("/") for o in os.environ.get("GRID_ORIGINS", "https://mysticfuego.github.io").split(",")
            if o.strip()}
 WORKERS = int(os.environ["GRID_WORKERS"]) if os.environ.get("GRID_WORKERS", "").strip() else None
-MAX_SECONDS = float(os.environ.get("GRID_MAX_SECONDS") or 3600)
 PREFIX = "/api/grid"
 MAX_WAITING = 10          # jobs in line, not counting the running one
 KEEP_SECONDS = 6 * 3600   # finished jobs are forgotten after this ...
@@ -76,7 +75,6 @@ class Job:
         self.created, self.started, self.finished = time.time(), None, None
         self.error = None
         self.result = None
-        self.timed_out = False
 
     def note(self, line: str):
         line = line.rstrip()
@@ -164,8 +162,7 @@ def run(job: Job):
         job.result, job.state = to_json(layout, job.mask), "done"
     except oig_solver.Cancelled:
         job.state = "stopped"
-        job.error = (f"Stopped after the server's limit of {MAX_SECONDS:.0f}s." if job.timed_out
-                     else "Stopped.")
+        job.error = "Stopped."
     except (ValueError, RuntimeError) as exc:
         job.state, job.error = "failed", str(exc)
     except Exception as exc:  # a solver bug: report it, keep serving
@@ -177,16 +174,6 @@ def run(job: Job):
             job.partial = ""
         tee.job = None
         say(f"{job.island}: {job.state}")
-
-
-def watchdog():
-    """Stops a job that runs longer than MAX_SECONDS."""
-    while True:
-        time.sleep(5)
-        with lock:
-            if current and current.started and time.time() - current.started > MAX_SECONDS:
-                current.timed_out = True
-                oig_solver.cancel()
 
 
 def prune():
@@ -249,19 +236,10 @@ def prepare(body) -> Job:
 
 
 def solve_options(o: dict) -> dict:
-    def seconds(key, default, low, high):
-        v = o.get(key, default)
-        if v is None:
-            return None
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not low <= v <= high:
-            raise BadRequest(f"{key} must be a number of seconds from {low} to {high:.0f}.")
-        return float(v)
-
     gap = o.get("trio_gap", 1)
     if isinstance(gap, bool) or not isinstance(gap, int) or not 0 <= gap <= 5:
         raise BadRequest("trio_gap must be a whole number from 0 to 5.")
-    return dict(time_limit=seconds("time_limit", None, 5, MAX_SECONDS),
-                arrange_time_limit=seconds("arrange_time_limit", 160, 5, MAX_SECONDS) or 160,
+    return dict(time_limit=None, arrange_time_limit=None,
                 symmetry=bool(o.get("symmetry", True)), trio_gap=gap)
 
 
@@ -374,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {
                 "ok": True, "masks": {name: mask_rows(p) for name, p in MASKS.items()},
                 "cores": oig_solver.physical_cores(), "workers": WORKERS or oig_solver.auto_workers(),
-                "max_seconds": MAX_SECONDS, "queue": queue})
+                "max_seconds": None, "queue": queue})
         if rest[0] != "jobs" or len(rest) != 2:
             return self.fail(404, "Not found.")
         job = self.job(rest)
@@ -447,7 +425,6 @@ def main():
     if not MASKS:
         sys.exit(f"No island CSVs in {OIG}; set OIG_PATH to the MSM OIG folder.")
     threading.Thread(target=worker, daemon=True, name="grid-worker").start()
-    threading.Thread(target=watchdog, daemon=True, name="grid-watchdog").start()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
     signal.signal(signal.SIGTERM, lambda *_: (oig_solver.cancel(), sys.exit(0)))
