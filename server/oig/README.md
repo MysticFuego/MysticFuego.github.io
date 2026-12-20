@@ -10,7 +10,7 @@ islands.json maps the tracker labels to fixed CSV grids. A dot is available and 
 
 Compared tile coordinates from [MSM Grid Planner](https://msm.kole.work/) with the [Island Grid Planning diagrams](https://mysingingmonsters.fandom.com/wiki/Island_Grid_Planning) and [Wublin Island Grid Planning](https://mysingingmonsters.fandom.com/wiki/Wublin_Island_Grid_Planning). The comparison allowed rotation, reflection and translation. Original, Dotless and Haven keep the legacy rotated frame. Other grids use the diagram frame. The solver and preview restrict the symmetry search to the vertical axis in that frame.
 
-Standard, Fire, Psychic and Mirror Magical grids reserve the castle and two 4x4 building pads. Gold reserves only its castle. The two small standard platforms were shifted to match both sources. The Haven and Psychic footprints agree after accounting for reserved pads. Plasma, Mech, Shadow and Nexus agreed tile for tile.
+Standard, Fire, Psychic and Mirror Magical grids reserve the castle and include both 4x4 side platforms as placeable tiles. The solver places every selected building, including the first nursery and breeding structure. Gold reserves only its castle. The two small standard platforms were shifted to match both sources. The Haven and Psychic footprints agree after accounting for reserved pads. Plasma, Mech, Shadow and Nexus agreed tile for tile.
 
 ### Additional overlay checks
 
@@ -19,7 +19,7 @@ Standard, Fire, Psychic and Mirror Magical grids reserve the castle and two 4x4 
 
 ### In-game screenshot checks
 
-- Mirror Light, Mirror Psychic, Mirror Faerie, Mirror Bone and Oasis match the game's Show Grid view. Their 4x4 pads are fixed structure spots. The detached 2x2 platforms sit where the CSVs put them.
+- Mirror Light, Mirror Psychic, Mirror Faerie, Mirror Bone and Oasis match the game's Show Grid view. Both 4x4 side platforms are included. The detached 2x2 platforms sit where the CSVs put them.
 - Wublin has the planner's two extra tiles, one at the outer tip of each side podium. That gives 499 tiles. The wiki's 462 counts the main board and both side podiums but not the middle podium. Its two unusable squares are those tips, which fit only 1x1 items.
 - Screenshot 7 is [Celestial Island](https://mysingingmonsters.fandom.com/wiki/File:Celestial_Island_Empty.png). The arch has rows of 9, 9, 9, 4, 4 and 2 cells. This matches the planner including all nine previously disputed positions. With the 527-tile main board the total is 564.
 - Both [Titans Eco layouts](https://titans-eco.com/guide/crystal-islet) show the same 422 Crystal positions. Removing the 4x4 Dish-Harmonizer and two egg cups gives 404, including the tile at zero-based (17, 3). These agree with MSM Grid Planner. The screenshot alone obscures this tile.

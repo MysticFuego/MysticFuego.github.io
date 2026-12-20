@@ -69,12 +69,19 @@ function gridLoad() {
   };
   try {
     const saved = JSON.parse(localStorage.getItem(gridStoreKey));
-    if (saved && typeof saved === "object") return { ...empty, ...saved };
+    if (saved && typeof saved === "object") {
+      if (!saved.sidePlatforms) {
+        for (const [name, settings] of Object.entries(saved.islands || {}))
+          shiftGridLocks(gridIslands[name]?.shape, settings.locked || []);
+      }
+      return { ...empty, ...saved };
+    }
   } catch {}
   return empty;
 }
 function gridSave() {
   try {
+    gridStore.sidePlatforms = true;
     localStorage.setItem(gridStoreKey, JSON.stringify(gridStore));
   } catch (e) {
     notice("Island grid settings were not saved. " + e.message);
@@ -124,7 +131,7 @@ function gridSettings(name = gridStore.island) {
     if (preset) extra.beds = preset[3];
   }
   settings.structures = islandCounts(id).map(r => ({
-    name: r.label, size: r.size, count: Math.max(0, r.count - r.reserved),
+    name: r.label, size: r.size, count: r.count,
   }));
   const roster = gridRoster(id, settings.scenario);
   settings.budget = bedBudget(id, settings.scenario);
@@ -412,6 +419,21 @@ async function gridPoll() {
     gridPollSoon(section === "Island grid" ? 1500 : 5000);
 }
 // ---- grid geometry (the solver's own rules, for the shape preview) -------- //
+// The expanded masks add rows above the old board and sometimes columns on the left.
+function shiftGridLocks(shape, locks) {
+  const shift = {
+    Original: [0, 3], Dotless: [0, 3], Haven: [0, 3], Psychic: [3, 3],
+    Oasis: [7, 7], "Mirror Magical": [4, 4], "Mirror Bone": [4, 4], "Mirror Faerie": [4, 4],
+  }[shape];
+  if (!shift) return;
+  for (const lock of locks) {
+    const m = /^([A-Z]{1,2})([1-9]\d*)$/.exec(lock.at.trim().toUpperCase());
+    if (!m) continue;
+    let x = 0;
+    for (const ch of m[1]) x = x * 26 + ch.charCodeAt(0) - 64;
+    lock.at = gridCell(x - 1 + shift[0], +m[2] - 1 + shift[1]);
+  }
+}
 function gridCell(x, y) {
   let col = "",
     n = x + 1;

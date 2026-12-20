@@ -77,11 +77,11 @@ function castleControl(i) {
   </div>`;
 }
 
-// [key, label, footprint, maximum, count already reserved in the island mask]
+// [key, label, footprint, maximum, initial count]
 function islandBuildings(i) {
   const rows = [];
-  const add = (key, label, size, max = 1, reserved = 0, initial = reserved) =>
-    rows.push({ key, label, size, max, reserved, initial });
+  const add = (key, label, size, max = 1, initial = 0) =>
+    rows.push({ key, label, size, max, initial });
   const breeding = structureIslands.includes(i);
   if (breeding) {
     const pair = i === 36 || i === 37;
@@ -92,7 +92,7 @@ function islandBuildings(i) {
       return rows;
     }
   } else if (i === 26) {
-    add("crucible", "Crucible", 4, 1, 0, 1);
+    add("crucible", "Crucible", 4, 1, 1);
     add("nursery", "Nursery", 4, 2, 1);
   } else if (i === 28) {
     add("attune", "Attunement", 4, 1, 1);
@@ -137,7 +137,6 @@ function islandControls(i) {
       </div></div>`).join("")}
     ${boosts.some(Boolean) ? `<div class="building-boosts">${boosts.map((ok,j) =>
       ok ? `<label>${tick(`boost.${i}.${j}`, true, boostNames[j])}${boostNames[j]}</label>` : "").join("")}</div>` : ""}
-    ${rows.some(r => r.reserved) ? "<small>The first building on each reserved pad uses no extra tiles.</small>" : ""}
   </div>`;
 }
 

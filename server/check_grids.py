@@ -21,6 +21,11 @@ if (bedBudget(36, "full").used !== 128 || bedBudget(37, "full").used !== 128)
 state.progress["building.36.castle"] = 2;
 if (bedBudget(37, "max").free !== 32) throw Error("Carnival castle tier");
 delete state.progress["building.36.castle"];
+for (const [shape, expected] of [["Original","Z13"], ["Oasis","AG17"], ["Mirror Bone","AD14"], ["Gold","Z10"]]) {
+  const locks = [{at:"Z10"}];
+  shiftGridLocks(shape, locks);
+  if (locks[0].at !== expected) throw Error("Lock shift on " + shape);
+}
 const checks = Object.keys(gridIslands).flatMap(island => ["max", "owned", "full"].map(scenario => {
   gridStore.island = island;
   gridSettings().scenario = scenario;
@@ -30,7 +35,17 @@ const checks = Object.keys(gridIslands).flatMap(island => ["max", "owned", "full
   if (roster.length !== Object.values(s.collection).reduce((n,c) => n+c.others,0))
     throw Error("Wrong roster for " + island);
   const payload = gridPayload(s);
+  for (const row of islandCounts(s.islandId)) {
+    const sent = payload.structures.find(([name]) => name === row.label);
+    if ((sent?.[2] ?? 0) !== row.count) throw Error(island + " missing " + row.label);
+  }
   if (island === "Amber") {
+    for (const count of [0, 1, 2]) {
+      state.progress["building.26.nursery"] = count;
+      const nursery = gridPayload(gridSettings()).structures.find(([name]) => name === "Nursery");
+      if ((nursery?.[2] ?? 0) !== count) throw Error("Amber nursery count");
+    }
+    delete state.progress["building.26.nursery"];
     const crucibles = p => p.structures.filter(([name]) => name === "Crucible");
     if (JSON.stringify(crucibles(payload)) !== '[["Crucible",4,1]]')
       throw Error("Amber must place one 4x4 Crucible");
@@ -54,17 +69,26 @@ assert {x["island"] for x in checks} == set(server.ISLANDS)
 # Reviewed open tiles after reservations. Also pin platform positions, since
 # moving either platform by one cell leaves the total unchanged.
 counts = {
-    "Original": 737, "Dotless": 736, "Gold": 769, "Haven": 715, "Oasis": 729,
-    "Colossingum": 728, "Psychic": 756, "Mirror Magical": 759, "Mirror Bone": 738,
-    "Mirror Faerie": 764, "Tribal": 382, "Wublin": 499, "Celestial": 564,
+    "Original": 769, "Dotless": 768, "Gold": 769, "Haven": 747, "Oasis": 761,
+    "Colossingum": 728, "Psychic": 788, "Mirror Magical": 791, "Mirror Bone": 770,
+    "Mirror Faerie": 796, "Tribal": 382, "Wublin": 499, "Celestial": 564,
     "Paironormal": 606, "Composer": 535, "Crystal": 404, "Magical Nexus": 747,
     "Shadow": 398, "Plasma": 388, "Mech": 396,
 }
+for shape, pads in {
+    "Original": [(22, 0), (35, 13)], "Dotless": [(22, 0), (35, 13)],
+    "Haven": [(21, 0), (35, 14)], "Psychic": [(0, 11), (11, 0)],
+    "Oasis": [(0, 14), (14, 0)], "Mirror Magical": [(0, 14), (14, 0)],
+    "Mirror Faerie": [(0, 14), (14, 0)], "Mirror Bone": [(0, 14), (14, 0)],
+}.items():
+    rows = server.mask_rows(server.MASKS[shape])
+    for x, y in pads:
+        assert all(row[x:x+4] == "...." for row in rows[y:y+4]), shape
 for shape in ("Original", "Dotless"):
     rows = server.mask_rows(server.MASKS[shape])
-    assert all(rows[y][19:22] == "#.." for y in (1, 2))
-    assert all(rows[y][33:35] == ".." for y in (14, 15))
-    assert rows[16][33:35] == "##"
+    assert all(rows[y+3][19:22] == "#.." for y in (1, 2))
+    assert all(rows[y+3][33:35] == ".." for y in (14, 15))
+    assert rows[19][33:35] == "##"
 # Pin every coordinate of the reviewed boards, including the detached pads.
 reviewed = {
     "Tribal": "9381c45e13db921ba7e52eed6eac9495457fa65fed0549b77be0250fa988322f",
@@ -73,12 +97,12 @@ reviewed = {
     "Celestial": "b4b732bf018a09e1792d0addc18d7cf55d051a9b476f2bdab087a0533e4dd617",
     "Composer": "259e0f01c5e341a8b2b3e428a7bd85a23de43dcc987a216a5933a80a00b1e527",
     "Paironormal": "dd147502ec24114e67860d2134520a846b50c6c0f2c1b375926ab11548cc5083",
-    "Mirror Magical": "b8013996ec7184100141afed6d95d35ee2f32c691507a285a2905d4cbcd6956b",
+    "Mirror Magical": "48b878af17c2fbdabf58d2d3ab32fcaba62b3b18500f2fec83a339ee219cfff9",
     # Checked against in-game screenshots.
     "Wublin": "30c726a27e617a9c87c55c57cd1dd70c14ae3bbdf2752a22d9122c1fec404447",
-    "Oasis": "2471c31a24e8a25d44089445ed684f21fffe2bee878973ac4553fa5b59aae08d",
-    "Mirror Faerie": "e1df8f6aead2470af459dd33a69c20bf94829cbd5082c57d98961f7571d5f244",
-    "Mirror Bone": "88642ad93ea1a47454614117344cc6b0923444e1ffb9a4ff1a6837fabc329dcd",
+    "Oasis": "921d5cb462fe4cdfc2cd8a02240238f562c173599d3a1ce152bfb5648a441497",
+    "Mirror Faerie": "a518be85a786131b5583ad4125666f43e9902a32abc33c161f95152651b6feca",
+    "Mirror Bone": "59b95761fc41c74905fd38c09b69602a53d37d6e8a24e18fc00bad068c28b96e",
 }
 for shape, digest in reviewed.items():
     rows = server.mask_rows(server.MASKS[shape])
