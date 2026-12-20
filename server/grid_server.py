@@ -12,8 +12,8 @@ at a time (the solver already keeps every core busy); the rest wait in line.
     DELETE /api/grid/jobs/<id>           stop it, or take it out of the line
 
 Without Docker:  double-click server/start-solver.cmd (Windows), or
-                 OIG_PATH="path/to/MSM OIG" python server/grid_server.py
-Environment: OIG_PATH (folder with the msm package and the island CSVs),
+                 python server/grid_server.py
+Environment: OIG_PATH (defaults to server/oig with islands.json, CSVs and msm),
 GRID_PORT (8000), GRID_ORIGINS (other sites whose pages may call it, comma
 separated; "null" = pages opened from a file), GRID_WORKERS (solver workers,
 default automatic), GRID_MAX_SECONDS (a job is stopped after this, 3600).
@@ -38,7 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-OIG = Path(os.environ.get("OIG_PATH", "/opt/oig")).resolve()
+OIG = Path(os.environ.get("OIG_PATH", Path(__file__).resolve().parent / "oig")).resolve()
 sys.path.insert(0, str(OIG))
 import msm as oig  # noqa: E402  (the MSM OIG package)
 from msm import solver as oig_solver  # noqa: E402
@@ -55,6 +55,7 @@ MAX_WAITING = 10          # jobs in line, not counting the running one
 KEEP_SECONDS = 6 * 3600   # finished jobs are forgotten after this ...
 KEEP_JOBS = 40            # ... or when there are more than this many
 MAX_BODY = 256 * 1024
+ISLANDS = json.loads((OIG / "islands.json").read_text(encoding="utf8"))
 MASKS = {p.stem: p for p in sorted(OIG.glob("*.csv"))}
 
 
@@ -219,7 +220,11 @@ def prepare(body) -> Job:
     if not isinstance(settings, dict) or not isinstance(options, dict):
         raise BadRequest("settings and options must be objects.")
     settings = dict(settings)
-    mask = str(settings.pop("csv", "Original")).removesuffix(".csv")
+    mask = ISLANDS.get(name)
+    if mask is None:
+        raise BadRequest("Unknown island.")
+    if str(settings.pop("csv", mask)).removesuffix(".csv") != mask:
+        raise BadRequest("Island grid changed. Refresh the tracker.")
     if mask not in MASKS:
         raise BadRequest(f"Unknown island shape {mask!r}. Shapes: {', '.join(MASKS)}.")
     settings.pop("excel", None)
@@ -237,7 +242,10 @@ def prepare(body) -> Job:
         grid = load_grid(island.csv)
         kinds = island.kinds(int(grid.sum()))
         oig_solver._check_locks(name, grid, kinds, island.locks(kinds))
-    return Job(name, settings, solve_options(options), mask)
+    # On asymmetric islands the strongest symmetry can run across the screen.
+    opts = solve_options(options)
+    opts["orientation"] = "anti" if mask in {"Original", "Dotless", "Haven"} else "main"
+    return Job(name, settings, opts, mask)
 
 
 def solve_options(o: dict) -> dict:

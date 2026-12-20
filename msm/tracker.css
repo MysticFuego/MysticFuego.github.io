@@ -114,7 +114,6 @@ svg {
 main > header,
 .brand,
 nav button,
-nav summary,
 #saves summary,
 #obtain,
 .island-go,
@@ -167,21 +166,10 @@ nav summary,
   text-decoration: none;
 }
 nav {
+  padding-top: 16px;
   flex: 1;
 }
-nav h3 {
-  color: #8f8fab;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 1.7px;
-  margin: 25px 14px 9px;
-  font-weight: 900;
-}
-nav h3:first-child {
-  margin-top: 12px;
-}
 nav button,
-nav summary,
 .home {
   width: 100%;
   background: none;
@@ -195,8 +183,7 @@ nav summary,
   line-height: 1.4;
   margin-bottom: 3px;
 }
-nav button svg,
-nav summary svg {
+nav button svg {
   color: #999ab8;
 }
 nav button[aria-pressed="true"],
@@ -208,27 +195,11 @@ nav button[aria-pressed="true"]:hover {
 nav button[aria-pressed="true"] svg {
   color: #bd9eff;
 }
-nav details {
-  border-top: 1px solid var(--line);
-  padding-top: 14px;
-  margin-top: 17px;
-}
-nav details button {
-  padding-left: 27px;
-}
-nav summary,
 #saves summary {
   list-style: none;
 }
-nav summary::-webkit-details-marker,
 #saves summary::-webkit-details-marker {
   display: none;
-}
-nav summary svg:last-child {
-  margin-left: auto;
-}
-nav details[open] summary svg:last-child {
-  transform: rotate(180deg);
 }
 .home {
   margin-top: 18px;
@@ -1564,7 +1535,7 @@ button.grid-go:enabled:hover {
 }
 .grid-body {
   display: grid;
-  grid-template-columns: minmax(330px, 410px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) clamp(350px, 31vw, 440px);
   gap: 18px;
   margin-top: 18px;
   align-items: start;
@@ -1643,19 +1614,31 @@ button.grid-go:enabled:hover {
 .grid-table select {
   min-width: 4.6rem;
 }
-.grid-table.extras input[type="number"] {
-  width: 4rem;
+.grid-extra {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: #151526;
+  border-radius: 12px;
+  margin: 12px 0;
+  padding: 10px;
 }
-.grid-table.extras td:nth-child(3) input {
-  width: 6.4rem;
+.grid-extra > div {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
 }
-.grid-table.extras td:first-child input {
-  min-width: 7rem;
+.grid-extra label {
+  font-size: 12px;
+  color: var(--sub);
 }
-.grid-scroll {
-  overflow-x: auto;
-  scrollbar-width: thin;
+.grid-extra input:not([type="checkbox"]), .grid-extra select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
 }
+.grid-extra .grid-check { align-self: end; }
 .grid-del {
   padding: 4px 9px;
   color: var(--sub);
@@ -1798,19 +1781,15 @@ button.grid-go:enabled:hover {
   color: #ffce77;
 }
 .grid-scene {
-  margin: 12px 0 10px;
+  position: relative;
+  margin: 14px 0 10px;
   border-radius: 16px;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 50% 108%, #1b3a3a 0 30%, transparent 70%),
-    radial-gradient(
-      ellipse at 50% -10%,
-      #8cc8d2 0%,
-      #4c8fa2 35%,
-      #2c5a6c 68%,
-      #1b3341 100%
-    );
-  border: 1px solid #3b6170;
+    radial-gradient(circle, #adcaff21 1px, transparent 1.4px) 0 0 / 20px 20px,
+    radial-gradient(ellipse at 50% 85%, #245764, transparent 68%),
+    linear-gradient(140deg, #333061, #141d35 70%);
+  border: 1px solid #46466d;
 }
 .grid-scene-head {
   display: flex;
@@ -1854,16 +1833,18 @@ button.grid-go:enabled:hover {
 }
 .grid-map {
   display: block;
-  width: 100%;
-  min-width: 560px;
+  width: var(--zoom, 100%);
   height: auto;
-  max-height: 80vh;
   margin: auto;
+  filter: drop-shadow(0 8px 0 #122b39) drop-shadow(0 14px 16px #07122b70);
 }
 .grid-map .tiles polygon {
-  fill: #e6f3dc;
-  stroke: #b3cfa5;
-  stroke-width: 0.035;
+  fill: #a6e3ce;
+  stroke: #418d89;
+  stroke-width: 0.048;
+}
+.grid-map .tiles polygon:hover {
+  fill: var(--lime);
 }
 .grid-map .piece {
   cursor: pointer;
@@ -2000,18 +1981,146 @@ button.grid-go:enabled:hover {
 .grid-empty p {
   margin: 0;
 }
-@media (max-width: 1260px) {
-  .grid-body {
-    grid-template-columns: 1fr;
-  }
-  .grid-panel {
-    order: -1;
-  }
-  .grid-settings {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-    align-items: start;
-  }
+/* Island planning workspace */
+.grid-board, .grid-settings, .grid-card {
+  min-width: 0;
+}
+.grid-board {
+  position: sticky;
+  top: 12px;
+}
+.grid-head img {
+  width: 80px;
+  height: 62px;
+  filter: drop-shadow(0 5px 7px #13122877);
+}
+.grid-head select {
+  font-size: 17px;
+  font-weight: 850;
+}
+.grid-settings {
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 18px;
+}
+.grid-settings .grid-card {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 12px 0 0;
+  overflow-x: auto;
+}
+.grid-settings[data-tab="setup"] [data-pane]:not([data-pane="setup"]),
+.grid-settings[data-tab="extras"] [data-pane]:not([data-pane="extras"]),
+.grid-settings[data-tab="solver"] [data-pane]:not([data-pane="solver"]) {
+  display: none;
+}
+.grid-tabs, .grid-picks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.grid-tabs {
+  background: var(--bg);
+  padding: 4px;
+  border-radius: 13px;
+}
+.grid-tabs button {
+  text-transform: capitalize;
+  background: transparent;
+  border: 0;
+  color: var(--sub);
+  padding: 8px 4px;
+}
+.grid-tabs button[aria-pressed=true] {
+  background: #443467;
+  color: #efe8ff;
+}
+.grid-space, .grid-key, .grid-pick, .grid-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.grid-space, .grid-key {
+  justify-content: space-between;
+  color: var(--sub);
+  font-size: 13px;
+}
+.grid-space strong {
+  font-size: 19px;
+  color: white;
+}
+.grid-meter {
+  border-radius: 8px;
+  height: 9px;
+  display: flex;
+  overflow: hidden;
+  margin: 10px 0;
+  background: #373752;
+}
+.grid-meter i {
+  flex-shrink: 0;
+}
+.grid-key span:before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.grid-meter i:first-child, .grid-key span:first-child:before {
+  background: var(--lilac);
+}
+.grid-meter i:last-child, .grid-key span:last-child:before {
+  background: #63ddc0;
+}
+.grid-key b { color: white; }
+.grid-picks { gap: 12px; }
+.grid-pick {
+  padding: 12px;
+  background: linear-gradient(120deg, #30284d, var(--panel));
+  border: 1px solid #42395e;
+  border-radius: 16px;
+}
+.grid-pick i {
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  background-size: 320px;
+}
+.grid-pick small, .grid-pick strong { display: block; }
+.grid-pick small { color: var(--lilac); }
+.grid-advice { margin-top: 14px; }
+.grid-advice p, .grid-hint {
+  font-size: 13px;
+  color: var(--sub);
+  margin: 8px 0 0;
+}
+.grid-zoom {
+  justify-content: center;
+  margin: 5px 0 12px;
+  gap: 3px;
+}
+.grid-zoom button {
+  padding: 5px 10px;
+  background: #14172fcc;
+  border: 1px solid #95b7ed44;
+  min-width: 36px;
+}
+.grid-canvas { padding: 12px 8px 25px; max-height: 62vh; overflow: auto; }
+@media (max-width: 1160px) and (min-width: 1051px), (max-width: 900px) {
+  .grid-body { grid-template-columns: minmax(0, 1fr); }
+  .grid-board { position: static; }
+}
+@media (max-width: 500px) {
+  .grid-picks { grid-auto-flow: row; }
+  .grid-view, .grid-settings { padding: 10px; }
+  .grid-scene-head h2 { font-size: 20px; }
+  .grid-head img { width: 56px; }
 }
 @media (max-width: 640px) {
   .grid-head {
@@ -2031,9 +2140,6 @@ button.grid-go:enabled:hover {
   .grid-go {
     width: 100%;
     justify-content: center;
-  }
-  .grid-map {
-    min-width: 520px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

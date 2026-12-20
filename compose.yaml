@@ -15,15 +15,10 @@ services:
       - "${SITE_PORT:-8080}:80"
     restart: unless-stopped
 
-  # Island grid optimizer: the MSM OIG solver, from GitHub by default. To use a
-  # local copy (e.g. commits not pushed yet), point OIG_SOURCE at its folder:
-  #   OIG_SOURCE="C:/path/to/MSM OIG" docker compose up -d --build
   # Rebuild after solver changes: docker compose build grid
   grid:
     build:
       context: server
-      additional_contexts:
-        oig: ${OIG_SOURCE:-https://github.com/MysticFuego/MSM-OIG.git#main}
     image: mysticfuego-grid
     environment:
       # Other sites whose pages may use the solver. Add ",null" for the tracker

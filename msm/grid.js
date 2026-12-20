@@ -29,28 +29,11 @@ const gridStructureSets = {
     ["WT", 1, 10],
   ],
 };
-// [name, size, income per monster, beds, max]
-const gridCatalogs = {
-  natural: [
-    ["Wubbox", 4, 750855, 1],
-    ["Werdo", 2, 408799, 1],
-    ["Dipster", 1, 18771, 0, 54],
-    ["E Dipster", 1, 23483, 0, 28],
-    ["R Dipster", 2, 37562, 0, 7],
-  ],
-  veveine: [["Veveine", 2, 87645, 1]],
-  ethereal: [
-    ["Monculus", 2, 696, 1],
-    ["Dipster", 1, 58, 0, 54],
-    ["E Dipster", 1, 73, 0, 28],
-  ],
-};
-// island: [island id, structures, extras, beds, trios by size, other monsters by size, shape]
-const gridPresets = {
+// Existing collection presets keep their reserved beds and structures.
+const gridCollections = {
   Plant: [
     1,
     "all",
-    "natural",
     36,
     { 3: 1, 2: 14, 1: 3 },
     { 4: 3, 2: 10, 1: 14 },
@@ -58,7 +41,6 @@ const gridPresets = {
   "Mirror Plant": [
     11,
     "mirror",
-    "natural",
     36,
     { 3: 1, 2: 14, 1: 3 },
     { 4: 3, 2: 10, 1: 14 },
@@ -66,7 +48,6 @@ const gridPresets = {
   Cold: [
     2,
     "all",
-    "natural",
     36,
     { 3: 3, 2: 12, 1: 3 },
     { 4: 3, 2: 10, 1: 14 },
@@ -74,16 +55,14 @@ const gridPresets = {
   "Mirror Cold": [
     12,
     "mirror",
-    "natural",
     36,
     { 3: 3, 2: 12, 1: 3 },
     { 4: 3, 2: 10, 1: 14 },
   ],
-  Air: [3, "all", "natural", 28, { 3: 2, 2: 16, 1: 1 }, { 4: 3, 2: 10, 1: 14 }],
+  Air: [3, "all", 28, { 3: 2, 2: 16, 1: 1 }, { 4: 3, 2: 10, 1: 14 }],
   "Mirror Air": [
     13,
     "mirror",
-    "natural",
     28,
     { 3: 2, 2: 16, 1: 1 },
     { 4: 3, 2: 10, 1: 14 },
@@ -91,7 +70,6 @@ const gridPresets = {
   Water: [
     4,
     "all",
-    "natural",
     34,
     { 3: 4, 2: 12, 1: 2 },
     { 4: 3, 3: 1, 2: 9, 1: 14 },
@@ -99,7 +77,6 @@ const gridPresets = {
   "Mirror Water": [
     14,
     "mirror",
-    "natural",
     34,
     { 3: 4, 2: 12, 1: 2 },
     { 4: 3, 3: 1, 2: 9, 1: 14 },
@@ -107,7 +84,6 @@ const gridPresets = {
   Earth: [
     5,
     "all",
-    "natural",
     38,
     { 3: 1, 2: 13, 1: 4 },
     { 4: 3, 2: 9, 1: 14 },
@@ -115,16 +91,14 @@ const gridPresets = {
   "Mirror Earth": [
     15,
     "mirror",
-    "natural",
     38,
     { 3: 1, 2: 13, 1: 4 },
     { 4: 3, 2: 9, 1: 14 },
   ],
-  Shugabush: [8, "mirror", "veveine", 19, { 3: 2, 2: 4, 1: 2 }, { 2: 8 }],
+  Shugabush: [8, "mirror", 19, { 3: 2, 2: 4, 1: 2 }, { 2: 8 }],
   Ethereal: [
     7,
     "essentials",
-    "ethereal",
     "",
     { 3: 1, 2: 15 },
     { 4: 3, 2: 7, 1: 14 },
@@ -132,23 +106,59 @@ const gridPresets = {
   Haven: [
     17,
     "all",
-    "natural",
     39,
     { 3: 2, 2: 14, 1: 2 },
     { 4: 3, 2: 9, 1: 14 },
-    "Haven",
   ],
   Light: [
     23,
     "all",
-    "natural",
     36,
     { 3: 4, 2: 14, 1: 3 },
     { 4: 1, 2: 38, 1: 14 },
   ],
-  Crystal: [39, "all", "", "", { 3: 3, 2: 10 }, {}, "Crystal"],
+  Crystal: [39, "", "", { 3: 3, 2: 10 }, {}],
 };
-const gridShapes = ["Original", "Platformless", "Dotless", "Haven", "Crystal"];
+let gridTab = "setup";
+let gridZoom = 100;
+
+function gridBudget(s) {
+  const total = gridOpen(gridMasks[s.shape]).length;
+  const buildings = s.structures.reduce((sum, r) => sum + r.count * r.size ** 2, 0);
+  const monsters = gridSizes.reduce((sum, z) => {
+    const c = s.collection[z];
+    return sum + z ** 2 * (3 * c.trios + Number(c.others));
+  }, 0);
+  const spare = total - buildings - monsters;
+  return `<div class="grid-space"><strong>${spare < 0 ? -spare + " tiles over" : spare + " tiles left"}</strong>
+    <span>of ${total} before extras</span></div>
+    <div class="grid-meter"><i style="width:${100 * buildings / total}%"></i><i style="width:${100 * monsters / total}%"></i></div>
+    <div class="grid-key"><span>Structures <b>${buildings}</b></span><span>Monsters <b>${monsters}</b></span></div>`;
+}
+
+function gridAdvice(name) {
+  const {extras, unit, note} = gridIslands[name];
+  const best = (rows, cost) => rows.reduce((a, b) =>
+    a[2] / cost(a) >= b[2] / cost(b) ? a : b);
+  function pick(label, row) {
+    const art = typeof catalog === "undefined" ? null : gridPortrait(row[0]);
+    return `<div class="grid-pick">${art ? `<i style="background-image:url('${gridSheet(art.sheet)}');background-position:-${art.x}px -${art.y}px"></i>` : glyph("Island grid")}
+      <div><small>${label}</small><strong>${esc(row[0])}</strong></div></div>`;
+  }
+  const bedded = extras.filter(e => e[3]);
+  const tips = [note];
+  if (extras.some(e => e[0].endsWith("Dipsters")))
+    tips.push("Reduce Dipster limits for copies already in your collection.");
+  return `<section class="grid-advice">
+    ${extras.length ? `<div class="grid-picks">${pick("Best per tile", best(extras, e => e[1] ** 2))}
+    ${bedded.length ? pick("Best per bed", best(bedded, e => e[3])) : ""}</div>
+    <p>Preset rates in ${esc(unit)}${name === "Wublin" ? "" : " at level 20 with full happiness"}.</p>` : ""}
+    ${tips.filter(Boolean).map(t => `<p>${esc(t)}</p>`).join("")}</section>`;
+}
+function gridResult(saved, shape) {
+  const result = saved?.result;
+  return result?.grid?.join("/") === gridMasks[shape].join("/") ? result : null;
+}
 // The solver's own colours: lighter = smaller.
 const gridShades = {
   structure: { 1: "#dce8f5", 2: "#a9c4e2", 3: "#6f9fd1", 4: "#3e79b2" },
@@ -197,11 +207,11 @@ function gridSave() {
   }
 }
 function gridPreset(name) {
-  const [, set, extras, beds, trios, others, shape = "Original"] =
-    gridPresets[name];
+  const {shape, extras} = gridIslands[name];
+  const [, set, beds = "", trios = {}, others = {}] = gridCollections[name] || [];
   return {
     shape,
-    structures: gridStructureSets[set].map(([name, size, count]) => ({
+    structures: (gridStructureSets[set] || []).map(([name, size, count]) => ({
       name,
       size,
       count,
@@ -212,9 +222,9 @@ function gridPreset(name) {
         { trios: trios[s] || 0, others: others[s] || 0, back: s === 4 },
       ]),
     ),
-    mode: extras ? "income" : "fill",
+    mode: extras.length ? "income" : "fill",
     beds,
-    extras: (gridCatalogs[extras] || []).map(
+    extras: extras.map(
       ([name, size, income, beds, max = ""]) => ({
         name,
         size,
@@ -236,8 +246,10 @@ function gridPreset(name) {
   };
 }
 function gridSettings(name = gridStore.island) {
-  if (!gridPresets[name]) name = gridStore.island = "Plant";
-  return (gridStore.islands[name] ??= gridPreset(name));
+  if (!Object.hasOwn(gridIslands, name)) name = gridStore.island = "Plant";
+  const settings = gridStore.islands[name] ??= gridPreset(name);
+  settings.shape = gridIslands[name].shape;
+  return settings;
 }
 
 // ---- server --------------------------------------------------------------- //
@@ -516,7 +528,8 @@ function gridOpen(rows) {
   );
   return cells;
 }
-function gridAxisOf(rows) {
+function gridAxisOf(rows, shape) {
+  const orientation = ["Original", "Dotless", "Haven"].includes(shape) ? "anti" : "main";
   const cells = gridOpen(rows),
     open = new Set(cells.map(([x, y]) => x + "," + y)),
     H = rows.length,
@@ -526,7 +539,7 @@ function gridAxisOf(rows) {
     ["anti", 0, H + W],
     ["main", -H, W + 1],
   ])
-    for (let c = from; c < to; c++) {
+    if (kind === orientation) for (let c = from; c < to; c++) {
       let matched = 0;
       for (const [x, y] of cells)
         if (
@@ -606,6 +619,9 @@ function gridColors(r) {
 }
 // Extras drawn with a monster portrait: the tracker's art for that name.
 const gridPortraitNames = {
+  "tonal dipsters": "do",
+  "elemental dipsters": "aquatic fa",
+  "royal dipsters": "king do",
   veveine: "viveine",
   dipster: "do",
   "e dipster": "mi",
@@ -626,7 +642,9 @@ function gridPortrait(name) {
   const key = name.toLowerCase();
   if (!gridPortraits.has(key)) {
     const want = gridPortraitNames[key] || key,
-      m = catalog.Monsters.find((r) => r[4].toLowerCase() === want),
+      m = catalog.Monsters.find(r =>
+        (["Epic", "Rare"].includes(r[6]) ? r[6] + " " + r[4] : r[4]).toLowerCase() === want
+      ) || catalog.Monsters.find(r => r[4].toLowerCase() === want),
       index = m ? portraits[m[3]] : undefined,
       offset = index % 64;
     gridPortraits.set(
@@ -712,10 +730,10 @@ function gridOrder(items, front) {
 function gridScene(name) {
   const s = gridSettings(name),
     saved = gridStore.results[name],
-    r = saved?.result;
-  const rows = r?.grid || gridInfo?.masks?.[s.shape];
+    r = gridResult(saved, s.shape);
+  const rows = gridMasks[s.shape];
   if (!rows) return null;
-  const axis = r?.axis || gridAxisOf(rows),
+  const axis = r?.axis || gridAxisOf(rows, s.shape),
     up = r?.up || gridUpOf(axis, s.flipUp),
     top = r?.top || gridTopOf(rows, axis, s.flipUp),
     island = gridStore.view !== "grid",
@@ -982,7 +1000,7 @@ function gridPanel() {
   const name = gridStore.island,
     s = gridSettings(),
     saved = gridStore.results[name],
-    r = saved?.result,
+    r = gridResult(saved, s.shape),
     live = gridLive[name],
     busy = !!gridStore.jobs[name];
   let html = gridRunBox(name);
@@ -1001,16 +1019,20 @@ function gridPanel() {
         glyph("Overview") + scene.tiles + " tiles",
       ].filter(Boolean);
     html += `<div class="grid-view">
- <div class="grid-tools"><span>${r ? `Layout from ${esc(new Date(saved.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}${changed ? ' · <b class="stale">settings changed since</b>' : ""}` : `${esc(s.shape)} shape · press Optimize for a layout`}</span>
+ <div class="grid-tools"><span>${r ? `Layout from ${esc(new Date(saved.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}${changed ? ' · <b class="stale">settings changed since</b>' : ""}` : `Island preview · select Optimize to place pieces`}</span>
  <div class="seg" role="group" aria-label="View"><button data-grid="view" data-view="island" aria-pressed="${gridStore.view !== "grid"}">Island view</button><button data-grid="view" data-view="grid" aria-pressed="${gridStore.view === "grid"}">Grid view</button></div></div>
  <div class="grid-scene"><div class="grid-scene-head"><h2>${esc(name)}</h2><div class="grid-chips">${chips.map((c) => `<span>${c}</span>`).join("")}</div></div>
- <div class="grid-canvas">${scene.svg}</div></div>${gridLegend(r, s)}
+ <div class="grid-canvas" style="--zoom:${gridZoom}%">${scene.svg}</div>
+ <div class="grid-zoom"><button data-grid="smaller" aria-label="Zoom out" ${gridZoom <= 100 ? "disabled" : ""}>&minus;</button>
+ <button data-grid="fit" aria-label="Fit island">${gridZoom}%</button>
+ <button data-grid="larger" aria-label="Zoom in" ${gridZoom >= 250 ? "disabled" : ""}>+</button></div></div>${gridLegend(r, s)}
  <p class="grid-hint">${r ? "Click a piece to lock it where it is for the next run; click it again to unlock. " : ""}Hover a tile to see its cell name.</p></div>`;
-  } else if (gridInfo?.access === "denied")
+  }
+  if (gridInfo?.access === "denied")
     html += `<div class="grid-empty"><b>Your browser is blocking this page from reaching the solver</b><p>A page from the web needs your permission to connect to this PC. Click the site settings icon at the left of the address bar, allow this site to reach your local network or the apps on this device, and the page connects by itself.</p></div>`;
   else if (gridInfo?.offline)
-    html += `<div class="grid-empty"><b>The solver isn't reachable</b><p>${esc(gridInfo.error)}.</p><p>To run it on this PC, double-click <code>server\\start-solver.cmd</code> in the website folder and leave its window open. This page connects by itself once it's up. Change the address under <i>Solver server</i> if it runs somewhere else.</p>${gridInfo.access === "prompt" ? "<p>If the browser asks whether this site may connect to devices on your network or apps on this device, choose <b>Allow</b>: that's how it reaches the solver.</p>" : ""}</div>`;
-  else
+    html += `<details class="grid-log"><summary>Solver offline &middot; How to connect</summary><p>${esc(gridInfo.error)}.</p><p>To run it on this PC, double-click <code>server\\start-solver.cmd</code> in the website folder and leave its window open. This page connects by itself once it's up. Change the address under <i>Solver server</i> if it runs somewhere else.</p>${gridInfo.access === "prompt" ? "<p>If the browser asks whether this site may connect to devices on your network or apps on this device, choose <b>Allow</b>: that's how it reaches the solver.</p>" : ""}</details>`;
+  else if (!gridInfo)
     html += `<div class="grid-empty"><span class="spinner" aria-hidden="true"></span> Connecting to the solver…</div>`;
   if (busy || !r) html += gridLog(live?.log, busy);
   else html += gridLog(saved.log, false);
@@ -1078,33 +1100,40 @@ function gridForm(s) {
       n + 3 * (+s.collection[z].trios || 0) + (+s.collection[z].others || 0),
     0,
   );
-  return `<details class="grid-card" open><summary>Structures <small>${count(s.structures)}</small></summary>
+  return `<details class="grid-card" data-pane="setup" open><summary>Structures <small>${count(s.structures)}</small></summary>
  <table class="grid-table"><thead><tr><th>Name</th><th>Size</th><th>Count</th><th></th></tr></thead><tbody>
  ${s.structures.map((r, i) => `<tr><td><input data-f="structures.${i}.name" value="${esc(r.name)}" maxlength="30" aria-label="Structure name"></td><td>${size(`structures.${i}.size`, r.size)}</td><td>${num(`structures.${i}.count`, r.count, 'max="99" aria-label="Count"')}</td><td>${del("structures", i, r.name)}</td></tr>`).join("")}
  </tbody></table><button data-grid="add" data-list="structures">Add structure</button></details>
- <details class="grid-card" open><summary>Collection <small>${monsters} monsters</small></summary>
+ <details class="grid-card" data-pane="setup" open><summary>Monsters <small>${monsters} monsters</small></summary>
  <p>Trios are groups of 3 identical monsters kept side by side. <i>Others</i> are the rest. <i>Back</i> puts that size behind, with the extras.</p>
  <table class="grid-table"><thead><tr><th>Size</th><th>Trios</th><th>Others</th><th>Back</th></tr></thead><tbody>
  ${gridSizes.map((z) => `<tr><th>${z}×${z}</th><td>${num(`collection.${z}.trios`, s.collection[z].trios, `max="99" aria-label="${z}×${z} trios"`)}</td><td>${num(`collection.${z}.others`, s.collection[z].others, `max="400" aria-label="Other ${z}×${z} monsters"`)}</td><td><input type="checkbox" data-f="collection.${z}.back" aria-label="${z}×${z} at the back"${s.collection[z].back ? " checked" : ""}></td></tr>`).join("")}
  </tbody></table></details>
- <details class="grid-card" open><summary>Space left over</summary>
+ <details class="grid-card" data-pane="extras" open><summary>Fill remaining space</summary>
  <div class="seg grid-mode" role="radiogroup" aria-label="Use the space left over for">
  <label><input type="radio" name="gridMode" value="income" data-f="mode"${s.mode === "income" ? " checked" : ""}>Income extras</label>
  <label><input type="radio" name="gridMode" value="fill" data-f="mode"${s.mode === "fill" ? " checked" : ""}>Fill squares</label></div>
  ${
    s.mode === "income"
-     ? `<p>The solver picks how many of each extra to place for the most income.</p>
+     ? `<p>The solver uses the values below. ${gridIslands[gridStore.island].extras.length ? '<button data-grid="rates">Load recommended rates</button>' : ""}</p>
  <label class="grid-field">Beds the extras use (exactly) <input type="number" min="0" step="1" data-f="beds" value="${esc(s.beds)}" placeholder="No limit"></label>
- <div class="grid-scroll"><table class="grid-table extras"><thead><tr><th>Name</th><th>Size</th><th>Income</th><th>Beds</th><th>Min</th><th>Max</th><th>Back</th><th></th></tr></thead><tbody>
- ${s.extras.map((e, i) => `<tr><td><input data-f="extras.${i}.name" value="${esc(e.name)}" maxlength="30" aria-label="Extra name"></td><td>${size(`extras.${i}.size`, e.size)}</td><td><input type="number" min="0" step="any" data-f="extras.${i}.income" data-dec value="${esc(e.income)}" aria-label="Income"></td><td>${num(`extras.${i}.beds`, e.beds, 'max="99" aria-label="Beds"')}</td><td>${num(`extras.${i}.min`, e.min, 'placeholder="0" aria-label="At least"')}</td><td>${num(`extras.${i}.max`, e.max, 'placeholder="Any" aria-label="At most"')}</td><td><input type="checkbox" data-f="extras.${i}.back" aria-label="At the back"${e.back ? " checked" : ""}></td><td>${del("extras", i, e.name)}</td></tr>`).join("")}
- </tbody></table></div><button data-grid="add" data-list="extras">Add extra</button>`
+ ${s.extras.map((e, i) => `<div class="grid-extra">
+ <div><input data-f="extras.${i}.name" value="${esc(e.name)}" maxlength="30" aria-label="Extra name" placeholder="Monster name">${del("extras", i, e.name)}</div>
+ <label>Size${size(`extras.${i}.size`, e.size)}</label>
+ <label>Income<input type="number" min="0" step="any" data-f="extras.${i}.income" data-dec value="${esc(e.income)}"></label>
+ <label>Beds${num(`extras.${i}.beds`, e.beds, 'max="99"')}</label>
+ <label>Min${num(`extras.${i}.min`, e.min, 'placeholder="0"')}</label>
+ <label>Max${num(`extras.${i}.max`, e.max, 'placeholder="Any"')}</label>
+ <label class="grid-check"><input type="checkbox" data-f="extras.${i}.back"${e.back ? " checked" : ""}>Back</label>
+ </div>`).join("")}
+ <button data-grid="add" data-list="extras">Add extra</button>`
      : `<p>As many fill squares as fit in the space left over.</p><label class="grid-field">Fill square size ${size("fill", s.fill)}</label>`
  }</details>
- <details class="grid-card"${s.locked.length ? " open" : ""}><summary>Locked pieces <small>${s.locked.length}</small></summary>
+ <details class="grid-card" data-pane="setup"${s.locked.length ? " open" : ""}><summary>Locked pieces <small>${s.locked.length}</small></summary>
  <p>Click a piece on the layout to lock it where it is, or add one here by its top-left cell (e.g. N3).</p>
  ${s.locked.length ? `<table class="grid-table"><tbody>${s.locked.map((l, i) => `<tr><td><select data-f="locked.${i}.pick" aria-label="Locked piece">${lockOptions(l)}</select></td><td><input data-f="locked.${i}.at" value="${esc(l.at)}" placeholder="N3" maxlength="5" size="5" aria-label="Cell"></td><td>${del("locked", i, "lock")}</td></tr>`).join("")}</tbody></table>` : ""}
  <button data-grid="add" data-list="locked">Add lock</button></details>
- <details class="grid-card"><summary>Solver</summary>
+ <details class="grid-card" data-pane="solver" open><summary>Optimization</summary>
  <label class="grid-check"><input type="checkbox" data-f="optimal"${s.optimal ? " checked" : ""}>Run until income and mirroring are proven best</label>
  <label class="grid-field">Time limit, seconds <input type="number" min="5" step="1" data-f="timeLimit" value="${esc(s.timeLimit)}"${s.optimal ? " disabled" : ""}></label>
  <label class="grid-field">Tidy-up limit, seconds <input type="number" min="5" step="1" data-f="arrange" value="${esc(s.arrange)}"></label>
@@ -1112,7 +1141,7 @@ function gridForm(s) {
  <label class="grid-field">Trio spacing, tiles <input type="number" min="0" max="5" step="1" data-f="trioGap" value="${esc(s.trioGap)}"></label>
  <label class="grid-check"><input type="checkbox" data-f="flipUp"${s.flipUp ? " checked" : ""}>The back of the island is at the other end</label>
  <button data-grid="reset">Reset ${esc(gridStore.island)} to its preset</button></details>
- <details class="grid-card"${gridInfo?.offline ? " open" : ""}><summary>Solver server</summary>
+ <details class="grid-card" data-pane="solver"${gridInfo?.offline ? " open" : ""}><summary>Solver server</summary>
  <label class="grid-field">Address <input data-grid-server value="${esc(gridStore.server)}" placeholder="${esc(gridBase().replace(/\/api\/grid$/, ""))}" spellcheck="false"></label>
  <p>Run the solver on this PC by double-clicking <code>server\\start-solver.cmd</code> in the website folder (no Docker needed), or with <code>docker compose up -d --build</code>. Either way this page finds it at <code>http://localhost:8080</code>.</p>
  <button data-grid="check">Check again</button></details>`;
@@ -1134,27 +1163,31 @@ function renderGrid() {
   try {
     caret = key ? [focus.selectionStart, focus.selectionEnd] : null;
   } catch {}
-  const shapes = gridInfo?.masks ? Object.keys(gridInfo.masks) : gridShapes;
-  if (!shapes.includes(s.shape)) shapes.push(s.shape);
   const [state, status] = gridStatus();
   const open = [...box.querySelectorAll(".grid-settings > details")].map(
     (d) => d.open,
   );
   box.innerHTML = `<div class="grid-head">
- <img src="art/${gridPresets[name][0]}.webp" alt="">
+ ${name === "Composer" ? "" : `<img src="art/${gridIslands[name].id}.webp" alt="">`}
  <label><span>Island</span><select data-grid-island aria-label="Island">${Object.keys(
-   gridPresets,
+   gridIslands,
  )
    .map((n) => `<option${n === name ? " selected" : ""}>${esc(n)}</option>`)
    .join("")}</select></label>
- <label><span>Shape</span><select data-f="shape" aria-label="Island shape">${shapes.map((m) => `<option${m === s.shape ? " selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
  <span class="grid-status ${state}">${esc(status)}</span>
  <button class="grid-go" data-grid="run"${gridStore.jobs[name] ? " disabled" : ""}>${glyph("Island grid")}Optimize</button></div>
- <div class="grid-body"><div class="grid-settings">${gridForm(s)}</div><div class="grid-panel" id="gridPanel">${gridPanel()}</div></div>`;
+ <div class="grid-body">
+ <div class="grid-board"><div class="grid-panel" id="gridPanel">${gridPanel()}</div>
+ ${gridAdvice(name)}</div>
+ <div class="grid-settings" data-tab="${gridTab}">
+ <div id="gridBudget" aria-live="polite">${gridBudget(s)}</div>
+ <div class="grid-tabs" role="group" aria-label="Planning controls">
+ ${["setup", "extras", "solver"].map(tab => `<button data-grid="tab" data-tab="${tab}" aria-pressed="${gridTab === tab}">${tab}</button>`).join("")}</div>
+ ${gridForm(s)}</div></div>`;
   if (open.length === box.querySelectorAll(".grid-settings > details").length)
     box
       .querySelectorAll(".grid-settings > details")
-      .forEach((d, i) => (d.open = open[i] || d.open));
+      .forEach((d, i) => (d.open = open[i]));
   if (key) {
     const el = box.querySelector(key);
     if (el) {
@@ -1231,10 +1264,19 @@ function gridLockToggle(i) {
       }, 700);
     } else if (el.dataset.f && el.type !== "radio" && el.tagName !== "SELECT")
       gridField(el);
+    if (el.dataset.f) {
+      const s = gridSettings();
+      document.getElementById("gridBudget").innerHTML = gridBudget(s);
+      const counts = box.querySelectorAll('[data-pane="setup"] summary small');
+      counts[0].textContent = s.structures.reduce((sum, r) => sum + Number(r.count), 0);
+      counts[1].textContent = Object.values(s.collection).reduce(
+        (sum, c) => sum + 3 * c.trios + Number(c.others), 0) + " monsters";
+    }
   });
   box.addEventListener("change", (e) => {
     const el = e.target;
     if (el.matches("[data-grid-island]")) {
+      gridZoom = 100;
       gridStore.island = el.value;
       gridSave();
       return renderGrid();
@@ -1256,6 +1298,30 @@ function gridLockToggle(i) {
       s = gridSettings(),
       d = b.dataset;
     switch (d.grid) {
+      case "tab":
+        gridTab = d.tab;
+        box.querySelector(".grid-settings").dataset.tab = gridTab;
+        for (const tab of box.querySelectorAll(".grid-tabs button"))
+          tab.setAttribute("aria-pressed", String(tab === b));
+        return;
+      case "smaller":
+      case "larger":
+      case "fit": {
+        gridZoom = d.grid === "fit" ? 100 : gridZoom + (d.grid === "larger" ? 25 : -25);
+        const canvas = box.querySelector(".grid-canvas");
+        const center = (canvas.scrollLeft + canvas.clientWidth / 2) / canvas.scrollWidth;
+        canvas.style.setProperty("--zoom", gridZoom + "%");
+        canvas.scrollLeft = canvas.scrollWidth * center - canvas.clientWidth / 2;
+        box.querySelector('[data-grid="fit"]').textContent = gridZoom + "%";
+        box.querySelector('[data-grid="smaller"]').disabled = gridZoom <= 100;
+        box.querySelector('[data-grid="larger"]').disabled = gridZoom >= 250;
+        return;
+      }
+      case "rates":
+        if (confirm("Replace the extras list with this island?s recommended production rates?")) {
+          s.extras = gridPreset(name).extras;
+        }
+        break;
       case "run":
         return gridRun();
       case "stop":

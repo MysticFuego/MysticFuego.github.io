@@ -981,3 +981,51 @@ model = calculate(state.progress, events());
 history.replaceState({ depth: 0, ...history.state }, "");
 navigate(...readRoute(), "load");
 cloudStart();
+
+// GitHub Pages lets browsers keep this page for up to 10 minutes, so after a
+// release the old scripts can linger. Fetch the page fresh and reload when its
+// ?v= keys differ: once per version, and not while a change is still on its way
+// to Dropbox or a field is being typed in.
+const versionKeys = (text) =>
+  [...text.matchAll(/([\w-]+\.(?:js|css))\?v=([\w.-]+)/g)]
+    .map((m) => m[1] + "=" + m[2])
+    .sort()
+    .join(" ");
+const loadedVersion = versionKeys(
+  [...document.querySelectorAll("script[src], link[href]")]
+    .map((e) => e.getAttribute("src") || e.getAttribute("href"))
+    .join(" "),
+);
+let versionChecked = 0;
+async function checkForUpdate() {
+  if (
+    location.protocol === "file:" ||
+    /[?&](code|error)=/.test(location.search)
+  )
+    return;
+  versionChecked = Date.now();
+  let latest;
+  try {
+    const r = await fetch(location.pathname, { cache: "no-cache" });
+    if (r.ok) latest = versionKeys(await r.text());
+  } catch {}
+  if (!latest || latest === loadedVersion) return;
+  if (sessionStorage.getItem("msm.reloadedFor") === latest)
+    return notice("A new version is out. Refresh the page to load it.");
+  reloadWhenIdle(latest);
+}
+function reloadWhenIdle(latest) {
+  if (
+    cloudBusy ||
+    cloudTimer ||
+    document.activeElement?.matches("input, textarea, select")
+  )
+    return setTimeout(() => reloadWhenIdle(latest), 3000);
+  sessionStorage.setItem("msm.reloadedFor", latest);
+  location.reload();
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() - versionChecked > 60000) checkForUpdate();
+});
+setInterval(() => document.hidden || checkForUpdate(), 30 * 60000);
+checkForUpdate();

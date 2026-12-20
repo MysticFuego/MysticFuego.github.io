@@ -40,11 +40,7 @@ function initShell() {
     names
       .map((n) => `<button data-go="${n}">${glyph(n)}${esc(n)}</button>`)
       .join("");
-  nav.innerHTML = `<h3>Collection</h3>${links(sections.slice(0, 3))}
- <h3>Zapping</h3>${links(sections.slice(3, 4))}
- <h3>Wubbox</h3>${links(sections.slice(4, 6))}
- <h3>Layout</h3>${links(sections.slice(6, 7))}
- <details><summary>${glyph("Reference")}Reference ${glyph("down")}</summary>${links(sections.slice(7))}</details>`;
+  nav.innerHTML = links(sections.slice(0, 7));
   $("menu").onclick = () => toggleMenu(true);
   $("shade").onclick = () => toggleMenu(false);
   document.addEventListener("keydown", (e) => {
@@ -391,8 +387,6 @@ function renderShell() {
       "aria-pressed",
       b.dataset.go === (islandPages ? "Overview" : section),
     );
-  if (sections.indexOf(section) >= 7)
-    document.querySelector("nav details").open = true;
   for (const id of ["filters", "info", "table", "pages"])
     $(id).hidden = overview || planning || gridding;
   $("dashboard").hidden = !overview;

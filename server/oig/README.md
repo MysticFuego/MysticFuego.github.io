@@ -1,0 +1,38 @@
+# Island grid solver
+
+The Python package and tests came from [MSM OIG](https://github.com/MysticFuego/MSM-OIG/tree/048d337cf43a7a1d1cc65269de5f3c37f3b0efd0). The website builds and runs from this checkout alone. Run server/start-solver.cmd on Windows or use docker compose up -d --build at the repository root.
+
+Run python -B server/check_grids.py with Node and the server requirements installed. For the optimizer tests run python -B -m unittest from server/oig.
+
+## Island data
+
+islands.json maps the tracker labels to fixed CSV grids. A dot is available and a hash is blocked. The offline copy in msm/grid-data.js must match the server. The check script compares every tile. Keep the script version in msm/index.html current after edits.
+
+Compared tile coordinates from [MSM Grid Planner](https://msm.kole.work/) with the [Island Grid Planning diagrams](https://mysingingmonsters.fandom.com/wiki/Island_Grid_Planning) and [Wublin Island Grid Planning](https://mysingingmonsters.fandom.com/wiki/Wublin_Island_Grid_Planning). The comparison allowed rotation, reflection and translation. Original, Dotless and Haven keep the legacy rotated frame. Other grids use the diagram frame. The solver and preview restrict the symmetry search to the vertical axis in that frame.
+
+Standard, Fire, Psychic and Mirror Magical grids reserve the castle and two 4x4 building pads. Gold reserves only its castle. The two small standard platforms were shifted to match both sources. The Haven and Psychic footprints agree after accounting for reserved pads. Plasma, Mech, Shadow and Nexus agreed tile for tile.
+
+### Additional overlay checks
+
+- [Composer Island grid overlay](https://mysingingmonsters.fandom.com/wiki/File:Composer_Island_grid.jpg) matches the diagram section by section after excluding the castle platform. Its main board contains 387 tiles and its nine detached sections contain 148. These 535 placeable tiles match the annotated map despite the guide listing 553.
+- [Paironormal Carnival annotated grid](https://mysingingmonsters.fandom.com/wiki/File:Paironormal_Carnival_Grid_(Annotated).png) agrees with the planner on all 606 positions after excluding the fixed 7x7 square. This checks the board before movable structures on both sides. The guide lists 602.
+
+### In-game screenshot checks
+
+- Mirror Light, Mirror Psychic, Mirror Faerie, Mirror Bone and Oasis match the game's Show Grid view. Their 4x4 pads are fixed structure spots. The detached 2x2 platforms sit where the CSVs put them.
+- Wublin has the planner's two extra tiles, one at the outer tip of each side podium. That gives 499 tiles. The wiki's 462 counts the main board and both side podiums but not the middle podium. Its two unusable squares are those tips, which fit only 1x1 items.
+- Screenshot 7 is [Celestial Island](https://mysingingmonsters.fandom.com/wiki/File:Celestial_Island_Empty.png). The arch has rows of 9, 9, 9, 4, 4 and 2 cells. This matches the planner including all nine previously disputed positions. With the 527-tile main board the total is 564.
+- Both [Titans Eco layouts](https://titans-eco.com/guide/crystal-islet) show the same 422 Crystal positions. Removing the 4x4 Dish-Harmonizer and two egg cups gives 404, including the tile at zero-based (17, 3). These agree with MSM Grid Planner. The screenshot alone obscures this tile.
+
+### Front rim and arena checks
+
+- The [Tribal Island overlay](https://mysingingmonsters.fandom.com/wiki/File:Tribal_Island_grid.jpg) and the player's Show Grid screenshot both end in three front-row diamonds. The extra square at zero-based (23, 19) in the blank diagram is absent. The 382-tile board excludes the occupied tree top, which the player confirmed is unavailable.
+- Screenshot 9 matches [The Colossingum](https://mysingingmonsters.fandom.com/wiki/File:The_Colossingum_Empty.png). Its visible outline agrees with the [planner](https://msm.kole.work/) board. The [published 776 tiles](https://mysingingmonsters.fandom.com/wiki/Island_Grid_Planning) reconcile with the 728-tile board plus three occupied 4x4 building pads. The planner supplies positions obscured by monsters. This is a cross-check of the outline and total, not an independent observation of every tile.
+
+## Production
+
+The snapshot uses the tracker island roster and individual monster Statistics tables on the [My Singing Monsters Wiki](https://mysingingmonsters.fandom.com/wiki/Monsters). Community text and diagrams are credited to wiki contributors under [CC BY-SA](https://www.fandom.com/licensing). Derived grids and statistics are adapted for this planner.
+
+For standard rates take the level 20 maximum happiness column for the relevant currency. Keep one representative per footprint and bed cost, discarding options matched or exceeded in rate by a smaller or cheaper option with no other disadvantage. Add limited [Dipsters](https://mysingingmonsters.fandom.com/wiki/Dipsters) separately. Reduce caps for existing copies. This shortlist excludes incomplete tables and does not simulate storage caps, collection intervals, cost or availability events. Blank beds allow unlimited beds. Enter available spare beds for a castle-constrained run.
+
+Wublin weights are estimated diamond chances per collection. Summing percentage points gives expected diamonds times 100. Paironormal Minor has nonlinear group odds, so it uses space planning. Non-production islands use fill mode. An optimizer proof applies only to the submitted pieces, mask and constraints.

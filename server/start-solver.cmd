@@ -3,8 +3,7 @@ rem Runs the Island grid solver on this PC, no Docker needed.
 rem Double-click it and leave the window open: the MSM tracker's Island grid page
 rem (on GitHub Pages or opened from a file) finds it at http://localhost:8080.
 rem
-rem Needs Python 3 and git. The MSM OIG solver comes from GitHub and is kept up to
-rem date in %LOCALAPPDATA%\MSM-OIG; set OIG_PATH to use another copy instead.
+rem Requires Python 3. The solver is bundled in server/oig.
 setlocal
 title MSM island grid solver
 cd /d "%~dp0"
@@ -22,17 +21,6 @@ curl -sf -m 2 -o nul "http://127.0.0.1:%GRID_PORT%/api/grid/info" && (
   pause
   exit /b 0
 )
-
-if defined OIG_PATH goto :have_oig
-set "OIG_PATH=%LOCALAPPDATA%\MSM-OIG"
-if exist "%OIG_PATH%\msm\solver.py" (
-  echo Updating the MSM OIG solver...
-  git -C "%OIG_PATH%" pull --ff-only --quiet || echo Couldn't update it; using the copy from last time.
-) else (
-  echo Getting the MSM OIG solver from GitHub...
-  git clone --depth 1 --quiet https://github.com/MysticFuego/MSM-OIG.git "%OIG_PATH%" || goto :failed
-)
-:have_oig
 
 %PY% -c "import ortools, numpy, psutil" >nul 2>nul || (
   echo Installing the solver's Python packages...
