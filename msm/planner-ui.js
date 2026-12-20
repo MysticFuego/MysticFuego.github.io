@@ -51,11 +51,9 @@ let pickerOpen = null,
   pickerQuery = "",
   pickerPlace = 0,
   lastRuns = [];
-const places = [
-  [10, "Wublin"],
-  [16, "Celestial"],
-  [26, "Amber"],
-];
+const places = catalog.Islands.filter(([i]) => [26, 10, 16].includes(i))
+  .map(([i, , name]) => [i, name]);
+const inventoryOrder = new Map(catalog.targets.map(([m], index) => [m, index]));
 function renderPlanner() {
   const o = planOptions(state, model),
     now = Date.now();
@@ -121,6 +119,7 @@ function inventories(o, results, now) {
   const groups = places.map(([place, name]) => {
     const cards = results
       .filter((r) => r.t.i === place)
+      .sort((a, b) => inventoryOrder.get(a.t.m) - inventoryOrder.get(b.t.m))
       .map((r) => inventoryCard(r, o, now))
       .join("");
     const tiles = pickerOpen
@@ -182,9 +181,9 @@ function eggCell(egg) {
 // The runs on each structure, in order: start the first one now.
 function breedNow(runs, stale, start, waitN) {
   const lanes = new Map();
-  for (const r of runs) {
+  for (const [index, r] of runs.entries()) {
     if (!lanes.has(r.lane)) lanes.set(r.lane, []);
-    lanes.get(r.lane).push(r);
+    lanes.get(r.lane).push({ ...r, index });
   }
   return `<section class="plan-block">
  <header><h2>Breed now <small>${runs.length}</small></h2><span class="plan-from">Planned from ${when(start)}</span>
@@ -195,7 +194,8 @@ function breedNow(runs, stale, start, waitN) {
    runs.length
      ? `<p class="plan-note">Times are local and assume each breed succeeds. Zap an egg as soon as it's ready unless it says to wait.</p>
  <div class="plan-lanes">${[...lanes]
-   .sort((a, b) => a[1][0].start - b[1][0].start)
+   .sort(([a, left], [b, right]) =>
+     islands[left[0].i][1] - islands[right[0].i][1] || +a.split(".")[1] - +b.split(".")[1])
    .map(([lane, list]) => {
      const [i, n] = lane.split(".");
      return `<article class="plan-lane"><h3><img src="art/${i}.webp" alt="">${esc(island(+i))}<small>Structure ${n} · ${plural(list.length, "run")}</small></h3>
@@ -206,6 +206,7 @@ function breedNow(runs, stale, start, waitN) {
   ${nameCell(r.m)}
   <span class="run-when">Ready ${when(r.ready)}${r.zap > r.ready ? " · zap " + when(r.zap) : ""}${r.limited ? " · on offer" : ""}</span>
   <span class="run-for">For ${esc(shortName(r.target))}${r.copies > 1 ? " #" + r.copy : ""}${typeof r.key === "string" ? " · " + esc(r.key) : ""}</span>
+  ${runDeliveryButton(r)}
  </li>`,
    )
    .join("")}</ol></article>`;
@@ -218,6 +219,16 @@ function breedNow(runs, stale, start, waitN) {
        }</p>`
  }
 </section>`;
+}
+function runDeliveryButton(r) {
+  const t = model.targets[r.target];
+  if (r.copy > 1) {
+    if (r.copy === 2 && t.done === t.total)
+      return `<button class="run-add" data-action="next" data-target="${r.target}">Start next copy</button>`;
+    return '<small class="run-for">Finish the previous copy first</small>';
+  }
+  const name = esc(label(r.m) + " for " + label(r.target));
+  return `<button type="button" class="run-add" data-action="deliver" data-run="${r.index}" aria-label="Add one ${name} to inventory">+ Add to inventory</button>`;
 }
 function waitingEggs(results) {
   const eggs = new Map();
@@ -356,7 +367,8 @@ function inventoryCard(r, o, now) {
 // Structures are set on each island's page; timing has defaults. Both sit at the
 // bottom, folded away.
 function planSettings(o, open) {
-  const lanes = Object.entries(o.lanes).filter(([i]) => !noZap(+i)),
+  const lanes = Object.entries(o.lanes).filter(([i]) => !noZap(+i))
+      .sort(([a], [b]) => islands[a][1] - islands[b][1]),
     structures = lanes.reduce((n, [, a]) => n + a, 0);
   return `<details id="planSettings" class="plan-settings" ${open ? "open" : ""}>
  <summary>Settings · ${plural(lanes.length, "island")} · ${plural(structures, "structure")} · ${o.gap} min between runs</summary>
@@ -427,13 +439,13 @@ function downloadRuns(runs) {
 function editPlan() {
   return structuredClone(planOptions(state, model));
 }
-function storePlan(o, progress = state.progress) {
+function storePlan(o, progress = state.progress, message) {
   o.start = Date.now();
   validatePlan(o);
-  update({ ...state, progress, plan: o });
+  update({ ...state, progress, plan: o }, message);
 }
 // next starts the following copy: the filled one's eggs and timer are cleared.
-function recordInventory(t, values, reset = false, next = false) {
+function recordInventory(t, values, reset = false, next = false, message) {
   const o = editPlan(),
     p = { ...state.progress },
     now = Date.now();
@@ -490,10 +502,10 @@ function recordInventory(t, values, reset = false, next = false) {
     delete p[a.manual];
     if (values[j]) p[a.manual] = values[j];
   });
-  storePlan(o, p);
+  storePlan(o, p, message);
 }
 function targetOf(el) {
-  return model.targets[el.closest("article")?.dataset.target];
+  return model.targets[el.closest("[data-target]")?.dataset.target];
 }
 document.addEventListener("submit", (e) => {
   if (!e.target.closest("#planner")) return;
@@ -571,6 +583,16 @@ document.addEventListener("click", (e) => {
   const o = editPlan(),
     t = targetOf(el);
   switch (el.dataset.action) {
+    case "deliver": {
+      const run = lastRuns[+el.dataset.run];
+      if (!run || run.copy !== 1 || !o.ids.includes(run.target)) return;
+      const target = model.targets[run.target];
+      const item = target.items.find(a => a.egg.key === run.key);
+      if (!item || item.delivered >= item.qty) return;
+      const counts = target.items.map(a => a.delivered + Number(a === item));
+      return recordInventory(target, counts, false, false,
+        `Added ${label(run.m)} to ${label(run.target)} · ${item.delivered + 1}/${item.qty}`);
+    }
     case "share-wave":
       if (rule(t) !== "wave" || !(o.clocks[t.m] > Date.now())) return;
       for (const id of o.ids)

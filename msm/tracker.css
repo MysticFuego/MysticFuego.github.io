@@ -2549,6 +2549,14 @@ button.grid-go:enabled:hover {
 .plan-lane time b {
   color: var(--lime);
 }
+.plan-lane .run-add {
+  grid-column: 1 / -1;
+  margin-top: 5px;
+  padding: 6px 10px;
+  color: var(--lime);
+  border-color: #6f9446;
+  font-size: 13px;
+}
 .run-when,
 .run-for {
   color: var(--sub);
