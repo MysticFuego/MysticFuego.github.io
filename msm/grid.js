@@ -26,7 +26,7 @@ function gridAdvice(name) {
   const {extras, unit, note} = gridIslands[name];
   const tips = [note];
   if (extras.length && name !== "Wublin")
-    tips.push(`Rates in ${unit} at level 20 with full happiness. Assumes collection before storage fills.`);
+    tips.push(`Rates in ${unit} at level 20 with full happiness.`);
   return `<div class="grid-advice">${tips.filter(Boolean).map(t => `<p>${esc(t)}</p>`).join("")}</div>`;
 }
 function gridResult(saved, shape) {
@@ -86,10 +86,26 @@ function gridSave() {
     notice("Island grid settings were not saved. " + e.message);
   }
 }
-function gridPreset(name) {
-  const {shape, extras} = gridIslands[name];
+function recommendedExtras(name, hours) {
+  const {extras, unit} = gridIslands[name];
+  if (!hours || !gridStorage[unit]) return extras;
+  const interval = hours * (unit === "coins/min" ? 60 : 1);
+  const options = extras.concat(gridAlternatives[name.replace(/^Mirror /, "")] || []);
+  const rates = options.map(([monster, size, rate, beds, ...limits]) => [
+    monster, size, Math.min(rate, gridStorage[unit][monster] / interval), beds, ...limits,
+  ]);
+  // A capped option cannot eliminate unlimited choices after its copies run out.
+  return rates.filter(([, size, rate, beds, limit], i) => limit || !rates.some(
+    ([, s, r, b, max], j) => !max && s <= size && b <= beds && r >= rate &&
+      (s < size || b < beds || r > rate || j < i)
+  )).map(([m, s, r, ...rest]) => [m, s, +r.toFixed(5), ...rest]);
+}
+function gridPreset(name, hours = 0) {
+  const {shape} = gridIslands[name];
+  const extras = recommendedExtras(name, hours);
   return {
-    rateVersion: 2,
+    rateVersion: 3,
+    hours,
     shape,
     scenario: "owned",
     structures: [],
@@ -116,21 +132,32 @@ function gridPreset(name) {
 // Upgrade untouched lists only. A custom price, cap, ordering or lock can
 // reflect a deliberate choice, including alternate Wublin scoring units.
 function upgradeGridRates(name, settings) {
-  if (settings.rateVersion === 2) return;
-  settings.rateVersion = 2;
-  if (!["Bone", "Mirror Bone", "Ethereal", "Sanctum", "Shadow", "Wublin"].includes(name)) return;
+  if (settings.rateVersion === 3) return;
+  const legacy = !settings.rateVersion;
+  settings.rateVersion = 3;
+  const replaced = {
+    Plasma: [["Rare Auglur", "Rare Yooreek", 166]],
+    Workshop: [["Rare Pentumbra", "Rare Whaill", 250]],
+    Sanctum: [["Epic Clackula", "Rare Clackula", 84]],
+    Mythical: [["Epic Knurv", "Epic Bleatnik", 418], ["Epic Cataliszt", "Rare Cataliszt", 166]],
+  }[name];
+  if (!legacy && !replaced) return;
+  if (!replaced && !["Bone", "Mirror Bone", "Ethereal", "Shadow", "Wublin"].includes(name)) return;
   const next = gridPreset(name).extras;
   const previous = next.map(e => ({...e}));
+  for (const [current, old, income] of replaced || [])
+    Object.assign(previous.find(e => e.name === current), {name: old, income});
   if (name === "Wublin") {
     previous.splice(0, previous.length,
       {...next[0], income: 7.5}, {...next.find(e => e.name === "Dwumrohl"), income: 8.8});
   } else if (name === "Shadow") previous.pop();
   else if (name.endsWith("Bone"))
     Object.assign(previous.find(e => e.name === "Epic Gnarl"), {name: "Rare Gnarls", income: 946});
-  else previous.find(e => e.name === "Royal Dipsters").income = 82;
+  else if (legacy && ["Ethereal", "Sanctum"].includes(name))
+    previous.find(e => e.name === "Royal Dipsters").income = 82;
   if (previous.length === settings.extras.length &&
       previous.every((row, i) => Object.keys(row).every(k => row[k] === settings.extras[i][k])) &&
-      !settings.locked.some(l => l.what === "Rare Gnarls"))
+      !settings.locked.some(l => previous.some(e => e.name === l.what) && !next.some(e => e.name === l.what)))
     settings.extras = next;
   else settings.customRatesKept = true;
 }
@@ -1057,7 +1084,11 @@ function gridForm(s) {
  ${
    s.mode === "income"
      ? `${s.customRatesKept ? '<p>Updated recommendations available. Your saved list and units were kept. Check locks before replacing it.</p>' : ""}
- <p>Income covers extras only. Each Max limit includes required copies. ${gridIslands[gridStore.island].extras.length ? '<button data-grid="rates">Load recommended rates</button>' : ""}</p>
+ <p>Income covers extras only. Each Max limit includes required copies.</p>
+ ${gridStorage[gridIslands[gridStore.island].unit] ? `<label class="grid-field">Collect every
+ <select data-collect>${[0,1,2,3,4,6,8,12,24].map(h => `<option value="${h}" ${h === (s.hours || 0) ? "selected" : ""}>${h ? h + (h === 1 ? " hour" : " hours") : "Before storage fills"}</option>`).join("")}</select></label>
+ <p>Load rates to apply the interval. ${s.hours ? "Current recommendations average " + esc(gridIslands[gridStore.island].unit) + " over " + s.hours + "h." : "Full production rates assume storage never fills."} <a href="https://mysingingmonsters.fandom.com/wiki/Monster_Resource_Generation_Tables" target="_blank" rel="noopener">Wiki tables</a></p>` : ""}
+ ${extras.length ? '<button data-grid="rates">Load recommended rates</button>' : ""}
  ${s.budget ? `<p>${Math.max(0, s.budget.free)} beds available for extras after reserving ${s.budget.used} for monsters.</p>` : ""}
  ${s.extras.map((e, i) => `<div class="grid-extra">
  <div><input data-f="extras.${i}.name" value="${esc(e.name)}" maxlength="30" aria-label="Extra name" placeholder="Monster name">${del("extras", i, e.name)}</div>
@@ -1255,7 +1286,12 @@ function gridLockToggle(i) {
       }
       case "rates":
         if (confirm("Replace the extras list with this island’s recommended production rates?")) {
-          s.extras = gridPreset(name).extras;
+          const hours = Number(box.querySelector("[data-collect]")?.value || 0);
+          const next = gridPreset(name, hours).extras;
+          if (s.locked.some(l => s.extras.some(e => e.name === l.what) && !next.some(e => e.name === l.what)))
+            return notice("Unlock the extras that would be replaced before loading rates.");
+          s.hours = hours;
+          s.extras = next;
           delete s.customRatesKept;
         }
         break;

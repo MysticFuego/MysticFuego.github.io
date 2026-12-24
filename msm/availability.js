@@ -1,3 +1,12 @@
+function parseOfferLine(line, key) {
+  // A direct promotion and a seasonal template can both emit True (e.g. Yool).
+  const prefix = key + "\t";
+  const value = line?.startsWith(prefix) ? line.slice(prefix.length).trim() : null;
+  if (value === null || !/^(?:true\s*)*$/i.test(value))
+    throw Error("Unexpected wiki response for " + key);
+  return value !== "";
+}
+
 // Same MediaWiki source and method mapping as the workbook's WikiAvailability query.
 async function fetchAvailability() {
   async function api(params) {
@@ -76,10 +85,7 @@ async function fetchAvailability() {
     });
     const lines = data.expandtemplates.wikitext.split("\n");
     batch.forEach((k, n) => {
-      const [name, value] = lines[n]?.split("\t") || [];
-      if (name !== k || value == null || !/^(true)?$/i.test(value.trim()))
-        throw Error("Unexpected wiki response for " + k);
-      events.push([...catalog.events[j + n].slice(0, 2), !!value.trim()]);
+      events.push([...catalog.events[j + n].slice(0, 2), parseOfferLine(lines[n], k)]);
     });
   }
   const checked = new Date().toISOString();

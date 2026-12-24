@@ -16,12 +16,18 @@ const {
   rule,
   validatePlan,
   amberDeadlines,
+  parseOfferLine,
 } = vm.runInNewContext(
   ["catalog", "breeding", "model", "deadlines", "planner", "availability"]
     .map((n) => fs.readFileSync(path.join(__dirname, n + ".js"), "utf8"))
     .join("\n") +
-    "\n;({catalog,calculate,makeSchedule,planOptions,zapDays,breedingIslands,ascensionEnd,DAY,MIN,rule,validatePlan,amberDeadlines})",
+    "\n;({catalog,calculate,makeSchedule,planOptions,zapDays,breedingIslands,ascensionEnd,DAY,MIN,rule,validatePlan,amberDeadlines,parseOfferLine})",
 );
+for (const value of ["True", "TrueTrue", "true TRUE true"])
+  assert.equal(parseOfferLine("Yool\t" + value, "Yool"), true);
+assert.equal(parseOfferLine("Yool\t", "Yool"), false);
+for (const line of [undefined, "Yool", "Rare Yool\tTrue", "Yool\tTrueError", "Yool\tTrue\tError"])
+  assert.throws(() => parseOfferLine(line, "Yool"), /Unexpected wiki response for Yool/);
 const now = Date.UTC(2026, 11, 18, 16);
 const wiki = `==Vessels==
 ===2026===

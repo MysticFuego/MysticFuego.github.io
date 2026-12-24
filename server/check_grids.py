@@ -21,6 +21,29 @@ if (bedBudget(36, "full").used !== 128 || bedBudget(37, "full").used !== 128)
 state.progress["building.36.castle"] = 2;
 if (bedBudget(37, "max").free !== 32) throw Error("Carnival castle tier");
 delete state.progress["building.36.castle"];
+for (const [name, {unit, extras}] of Object.entries(gridIslands)) {
+  if (!gridStorage[unit] || !extras.length) continue;
+  for (const h of [1, 2, 3, 4, 6, 8, 12, 24]) {
+    const interval = unit === "coins/min" ? h * 60 : h;
+    const options = recommendedExtras(name, h);
+    const candidates = extras.concat(gridAlternatives[name.replace(/^Mirror /, "")] || []);
+    for (const [monster, size, rate, beds, limit] of candidates) {
+      const value = Math.min(rate, gridStorage[unit][monster] / interval);
+      if (!options.some(([m,s,r,b,max]) => s <= size && b <= beds && r + 0.000006 >= value &&
+          (limit ? m === monster && max === limit : !max)))
+        throw Error("Missing collection option: " + name + " " + monster + " " + h);
+    }
+  }
+}
+const plasma = gridPreset("Plasma");
+plasma.rateVersion = 2;
+plasma.extras[0].name = "Rare Yooreek";
+upgradeGridRates("Plasma", plasma);
+const eightHours = gridPreset("Plasma", 8).extras;
+if (plasma.extras[0].name !== "Rare Auglur" || plasma.extras[0].income !== 166 ||
+    eightHours[0].income !== 710 / 8 || eightHours[1].income !== 946 / 8)
+  throw Error("Plasma storage or preset migration");
+if (monsterBeds.get(600) !== 2) throw Error("Epic Cataliszt bed cost");
 for (const island of ["Bone", "Mirror Bone", "Shadow", "Ethereal", "Sanctum"]) {
   const [name, income] = island.endsWith("Bone") ? ["Epic Gnarl", 1140] :
     island === "Shadow" ? ["Rare Pentumbra", 250] : ["Royal Dipsters", 84];
