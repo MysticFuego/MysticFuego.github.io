@@ -192,7 +192,7 @@ function breedNow(runs, stale, start, waitN) {
  ${stale ? '<p class="plan-warning">A deadline passed. Replan before starting another run.</p>' : ""}
  ${
    runs.length
-     ? `<p class="plan-note">Times are local and assume each breed succeeds. Zap an egg as soon as it's ready unless it says to wait.</p>
+     ? `<p class="plan-note">Compare the breed time with the starting timer in-game. It includes your island boosts. Different monsters can share a time. Zap when ready unless a later time is shown.</p>
  <div class="plan-lanes">${[...lanes]
    .sort(([a, left], [b, right]) =>
      islands[left[0].i][1] - islands[right[0].i][1] || +a.split(".")[1] - +b.split(".")[1])
@@ -202,8 +202,9 @@ function breedNow(runs, stale, start, waitN) {
  <ol>${list
    .map(
      (r, j) => `<li${j ? "" : ' class="next"'}>
-  <time>${j ? "" : "<b>Next</b> "}${when(r.start)}</time>
   ${nameCell(r.m)}
+  <span class="run-duration">Breed time<strong>${esc(r.breedTime)}</strong></span>
+  <time><b>${j ? "Start" : "Next start"}</b> ${when(r.start)}</time>
   <span class="run-when">Ready ${when(r.ready)}${r.zap > r.ready ? " · zap " + when(r.zap) : ""}${r.limited ? " · on offer" : ""}</span>
   <span class="run-for">For ${esc(shortName(r.target))}${r.copies > 1 ? " #" + r.copy : ""}${typeof r.key === "string" ? " · " + esc(r.key) : ""}</span>
   ${runDeliveryButton(r)}
@@ -384,6 +385,7 @@ function downloadRuns(runs) {
       "Island",
       "Structure",
       "Egg",
+      "Breed time",
       "Requirement",
       "Ready",
       "Zap",
@@ -394,6 +396,7 @@ function downloadRuns(runs) {
       island(r.i),
       r.lane.split(".")[1],
       label(r.m),
+      r.breedTime,
       typeof r.key === "string" ? r.key : label(r.key),
       new Date(r.ready).toISOString(),
       new Date(r.zap).toISOString(),

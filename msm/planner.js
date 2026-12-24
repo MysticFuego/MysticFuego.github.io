@@ -156,6 +156,7 @@ function eggRoutes(egg, x, o, ends = {}) {
           return {
             m,
             i: r.i,
+            breedTime: r.time,
             duration: seconds * 1000,
             limited: r.limited,
             until: r.limited ? o.until || ends[m] || 0 : Infinity,

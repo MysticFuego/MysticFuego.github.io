@@ -68,6 +68,8 @@ assert.equal(
 );
 const free = {};
 for (const r of all.runs) {
+  assert.equal(r.breedTime, x.slots[r.m + "." + r.i].time);
+  assert.equal(r.ready - r.start, r.duration);
   assert.ok(r.start >= (free[r.lane] || now));
   assert.ok(r.zap >= r.ready && r.ready > r.start);
   assert.ok(x.slots[r.m + "." + r.i].eggs);
@@ -118,6 +120,11 @@ assert.equal(
   2,
 );
 const one = sim([92], { lanes: { 1: 1 } });
+const boosted = calculate({ "boost.1.0": true, "boost.1.1": true }, catalog.events);
+const faster = sim([92], { lanes: { 1: 1 } }, boosted).runs[0];
+assert.equal(faster.breedTime, boosted.slots[faster.m + ".1"].time);
+assert.notEqual(faster.breedTime, one.runs[0].breedTime);
+assert.ok(faster.duration < one.runs[0].duration);
 const two = sim([92], { lanes: { 1: 2 } });
 assert.ok(two.results[0].last < one.results[0].last);
 assert.throws(() => validatePlan({ ...o, ids: [99999] }));
